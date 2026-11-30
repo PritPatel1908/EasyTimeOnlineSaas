@@ -24,6 +24,7 @@ use App\Http\Controllers\Tenant\ManualAttendanceController;
 use App\Http\Controllers\Tenant\ManualAttendanceApplicationController;
 use App\Http\Controllers\Tenant\ManualShiftChangeController;
 use App\Http\Controllers\Tenant\AttendanceLogController;
+use App\Http\Controllers\Tenant\CalendarEventController;
 use App\Http\Controllers\Tenant\ShiftChangeApplicationController;
 use App\Http\Controllers\Tenant\LateComingRuleController;
 use App\Http\Controllers\Tenant\EarlyGoingRuleController;
@@ -121,6 +122,30 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                     ->name('tenant.cronjob.destroy');
 
                 Route::get('/dashboard', [DashboardController::class, 'index'])->name('tenant.dashboard');
+                Route::get('/calendar', [CalendarEventController::class, 'index'])
+                    ->middleware('tenant.permission:AttendanceLog,read')
+                    ->name('calendar');
+                Route::get('/calendar/create', [CalendarEventController::class, 'create'])
+                    ->middleware('tenant.permission:AttendanceLog,write')
+                    ->name('calendar.create');
+                Route::get('/calendar/events', [CalendarEventController::class, 'events'])
+                    ->middleware('tenant.permission:AttendanceLog,read')
+                    ->name('calendar.events');
+                Route::post('/calendar', [CalendarEventController::class, 'store'])
+                    ->middleware('tenant.permission:AttendanceLog,write')
+                    ->name('calendar.store');
+                Route::put('/calendar/{calendarEvent}', [CalendarEventController::class, 'update'])
+                    ->whereNumber('calendarEvent')
+                    ->middleware('tenant.permission:AttendanceLog,write')
+                    ->name('calendar.update');
+                Route::get('/calendar/{calendarEvent}/edit', [CalendarEventController::class, 'edit'])
+                    ->whereNumber('calendarEvent')
+                    ->middleware('tenant.permission:AttendanceLog,write')
+                    ->name('calendar.edit');
+                Route::get('/calendar/{calendarEvent}', [CalendarEventController::class, 'show'])
+                    ->whereNumber('calendarEvent')
+                    ->middleware('tenant.permission:AttendanceLog,read')
+                    ->name('calendar.show');
                 Route::post('/dashboard/employee-status', [DashboardController::class, 'employeeStatus'])
                     ->name('tenant.dashboard.employee-status');
                 Route::post('/dashboard/employee-status/employees', [DashboardController::class, 'employeeStatusEmployees'])

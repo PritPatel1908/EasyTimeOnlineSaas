@@ -28,7 +28,7 @@
 		'time-management/shifts*',
 		'time-management/shift-rotations*'
 	);
-	$attendanceLogStructureActive = request()->is('time-management/attendance-logs*', 'time-management/time-card*');
+	$attendanceLogStructureActive = request()->is('time-management/attendance-logs*', 'time-management/time-card*', 'calendar*');
 	$attendanceLogsActive = request()->is('time-management/attendance-logs*');
 	$manualStructureActive = request()->is('time-management/manual-punches*', 'time-management/manual-attendances*', 'time-management/manual-shift-changes*', 'time-management/week-off-changes*', 'time-management/week-off-swaps*');
 	$applicationStructureActive = request()->is('time-management/manual-punch-applications*', 'time-management/manual-attendance-applications*', 'time-management/overtime-applications*', 'time-management/shift-change-applications*', 'time-management/leave-applications*', 'time-management/short-leave-applications*', 'time-management/coff-applications*', 'time-management/week-off-change-applications*', 'time-management/week-off-swap-applications*');
@@ -468,6 +468,8 @@
 									class="{{ $attendanceLogsActive ? 'active' : '' }}">Attendance Log</a></li>
 								<li><a href="{{ url('time-management/time-card') }}"
 									class="{{ request()->is('time-management/time-card*') ? 'active' : '' }}">Time Card</a></li>
+								<li><a href="{{ url('calendar') }}"
+									class="{{ request()->is('calendar') ? 'active' : '' }}">Calendar</a></li>
 							</ul>
 						</li>
 					</ul>
@@ -660,7 +662,7 @@
 									</ul>
 								</li>
 								<li><a href="{{url('calendar')}}"
-										class="{{ Request::is('calendar') ? 'active' : '' }}">Calendar</a></li>
+										class="{{ Request::is('calendar*') ? 'active' : '' }}">Calendar</a></li>
 								<li><a href="{{url('email')}}"
 										class="{{ Request::is('email', 'email-reply') ? 'active' : '' }}">Email</a></li>
 								<li><a href="{{url('todo')}}"
