@@ -613,6 +613,119 @@
         transform: translateY(4px);
     }
 
+    .leave-conflict-chart-viewport {
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
+    .leave-conflict-date-range {
+        width: 260px;
+    }
+
+    .leave-conflict-timeline {
+        display: grid;
+        align-items: stretch;
+        border-top: 1px solid var(--bs-border-color);
+        border-left: 1px solid var(--bs-border-color);
+    }
+
+    .leave-conflict-heading,
+    .leave-conflict-day,
+    .leave-conflict-person,
+    .leave-conflict-track {
+        min-height: 42px;
+        border-right: 1px solid var(--bs-border-color);
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .leave-conflict-heading,
+    .leave-conflict-day {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 2px;
+        color: var(--bs-secondary-color);
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .leave-conflict-heading {
+        justify-content: flex-start;
+        padding-left: 10px;
+    }
+
+    .leave-conflict-day.is-conflict {
+        background: rgba(220, 53, 69, .1);
+        color: #b02a37;
+    }
+
+    .leave-conflict-person {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        overflow: hidden;
+        padding: 5px 10px;
+    }
+
+    .leave-conflict-person strong,
+    .leave-conflict-person small {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .leave-conflict-person small {
+        color: var(--bs-secondary-color);
+        font-size: 11px;
+    }
+
+    .leave-conflict-track {
+        display: grid;
+        align-items: center;
+        gap: 1px;
+        padding: 0 1px;
+    }
+
+    .leave-conflict-bar {
+        display: block;
+        height: 20px;
+        border-radius: 4px;
+        background: #1b84ff;
+    }
+
+    .leave-conflict-bar.is-conflict {
+        background: #dc3545;
+    }
+
+    .leave-conflict-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 18px;
+        margin-bottom: 12px;
+        color: var(--bs-secondary-color);
+        font-size: 12px;
+    }
+
+    .leave-conflict-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .leave-conflict-legend-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        background: #1b84ff;
+    }
+
+    .leave-conflict-legend-swatch.is-conflict {
+        background: #dc3545;
+    }
+
     @media (max-width: 767.98px) {
         #dashboard-widget-grid > *,
         #dashboard-widget-grid-secondary > *,
@@ -1462,6 +1575,106 @@
                 </div>
             </div>
             <!-- /Clock-In/Out -->
+
+            <!-- Leave Conflicts -->
+            <div class="d-flex" data-dashboard-static-widget="leave-conflicts"
+                data-dashboard-widget-label="Leave Conflicts"
+                data-dashboard-widget-width="12">
+                <div class="card flex-fill" data-leave-conflict-card aria-busy="false">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Leave Conflicts section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Leave Conflicts position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <h5 class="mb-2">Leave Conflicts</h5>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div id="leave-conflict-range-form" class="d-flex align-items-center gap-2"
+                                data-url="{{ url('dashboard/leave-conflicts') }}"
+                                data-csrf-token="{{ csrf_token() }}">
+                                <label for="leave-conflict-date-range" class="visually-hidden">Leave conflict date range</label>
+                                <span class="input-icon position-relative">
+                                    <span class="input-icon-addon"><i class="ti ti-calendar"></i></span>
+                                    <input id="leave-conflict-date-range" type="text"
+                                        class="form-control leave-conflict-date-range" readonly
+                                        value="{{ \Illuminate\Support\Carbon::parse($leaveConflictStartDate)->format('d/m/Y') }} to {{ \Illuminate\Support\Carbon::parse($leaveConflictEndDate)->format('d/m/Y') }}"
+                                        data-start-date="{{ $leaveConflictStartDate }}"
+                                        data-end-date="{{ $leaveConflictEndDate }}">
+                                </span>
+                                <input type="hidden" data-leave-conflict-start value="{{ $leaveConflictStartDate }}">
+                                <input type="hidden" data-leave-conflict-end value="{{ $leaveConflictEndDate }}">
+                            </div>
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Leave Conflicts card width">
+                                    <option value="12" selected>1/1</option>
+                                    <option value="6">1/2</option>
+                                    <option value="4">1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="12" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="small text-danger d-none mb-2" data-leave-conflict-feedback role="status"
+                            aria-live="polite"></div>
+                        <div class="leave-conflict-legend" data-leave-conflict-legend aria-label="Chart legend">
+                            <span class="leave-conflict-legend-item"><i class="leave-conflict-legend-swatch"></i>Leave</span>
+                            <span class="leave-conflict-legend-item"><i class="leave-conflict-legend-swatch is-conflict"></i>Overlapping leave</span>
+                            <span class="text-muted" data-leave-conflict-count>{{ $leaveConflictTimeline['conflict_date_count'] }} conflict dates</span>
+                        </div>
+                        <div class="leave-conflict-chart-viewport" data-leave-conflict-chart>
+                            <div class="leave-conflict-timeline" data-leave-conflict-timeline
+                                style="grid-template-columns: 220px repeat({{ count($leaveConflictTimeline['days']) }}, minmax(24px, 1fr)); min-width: {{ 220 + 24 * count($leaveConflictTimeline['days']) }}px;">
+                                <div class="leave-conflict-heading">Person / leave type</div>
+                                @foreach ($leaveConflictTimeline['days'] as $day)
+                                    <div class="leave-conflict-day {{ $day['conflicts'] !== [] ? 'is-conflict' : '' }}"
+                                        title="{{ $day['conflicts'] !== [] ? 'Overlapping leave: '.implode(', ', $day['conflicts']) : $day['date'] }}">
+                                        {{ $day['label'] }}
+                                    </div>
+                                @endforeach
+                                @forelse ($leaveConflictTimeline['rows'] as $row)
+                                    <div class="leave-conflict-person">
+                                        <strong>{{ $row['employee'] }}</strong>
+                                        <small title="{{ collect($row['leaves'])->map(fn ($leave) => $leave['leave_type'].' · '.\Illuminate\Support\Carbon::parse($leave['from'])->format('d M').'–'.\Illuminate\Support\Carbon::parse($leave['to'])->format('d M'))->implode('; ') }}">
+                                            @foreach ($row['leaves'] as $leave)
+                                                {{ $loop->first ? '' : '; ' }}{{ $leave['leave_type'] }} · {{ \Illuminate\Support\Carbon::parse($leave['from'])->format('d M') }}–{{ \Illuminate\Support\Carbon::parse($leave['to'])->format('d M') }}
+                                            @endforeach
+                                        </small>
+                                    </div>
+                                    <div class="leave-conflict-track"
+                                        style="grid-column: 2 / -1; grid-template-columns: repeat({{ count($leaveConflictTimeline['days']) }}, minmax(24px, 1fr));">
+                                        @foreach ($row['segments'] as $segment)
+                                            <span class="leave-conflict-bar {{ $segment['conflict'] ? 'is-conflict' : '' }}"
+                                                style="grid-column: {{ $segment['start'] }} / {{ $segment['end'] }};"
+                                                title="{{ $segment['title'] ?: $row['employee'].' — Leave' }}"
+                                                aria-label="{{ $segment['title'] ?: $row['employee'].' — Leave' }}"></span>
+                                        @endforeach
+                                    </div>
+                                @empty
+                                    <p class="text-muted p-3 mb-0" style="grid-column: 1 / -1;">
+                                        No pending or approved leave requests for this date range.
+                                    </p>
+                                @endforelse
+                            </div>
+                        </div>
+                        <p class="text-muted fs-12 mt-3 mb-0 {{ $leaveConflictTimeline['rows'] !== [] && $leaveConflictTimeline['conflict_date_count'] === 0 ? '' : 'd-none' }}"
+                            data-leave-conflict-no-overlaps>No overlapping leave requests for this date range.</p>
+                    </div>
+                </div>
+            </div>
+            <!-- /Leave Conflicts -->
 
         </div>
 
@@ -3965,6 +4178,280 @@
                 }
 
                 window.requestAnimationFrame(move);
+            });
+        </script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var rangeForm = document.getElementById('leave-conflict-range-form');
+                var rangeInput = document.getElementById('leave-conflict-date-range');
+                if (!rangeForm || !rangeInput) {
+                    return;
+                }
+                if (typeof window.flatpickr !== 'function') {
+                    throw new Error('The date range picker is unavailable.');
+                }
+
+                var card = document.querySelector('[data-leave-conflict-card]');
+                var chart = card.querySelector('[data-leave-conflict-chart]');
+                var timeline = chart.querySelector('[data-leave-conflict-timeline]');
+                var feedback = card.querySelector('[data-leave-conflict-feedback]');
+                var conflictCount = card.querySelector('[data-leave-conflict-count]');
+                var noOverlaps = card.querySelector('[data-leave-conflict-no-overlaps]');
+                var startInput = rangeForm.querySelector('[data-leave-conflict-start]');
+                var endInput = rangeForm.querySelector('[data-leave-conflict-end]');
+                var confirmedStart = startInput.value;
+                var confirmedEnd = endInput.value;
+                var activeRequest = null;
+                var currentUrl = new URL(window.location.href);
+                var hadLegacyRangeQuery = currentUrl.searchParams.has('leave_conflict_start')
+                    || currentUrl.searchParams.has('leave_conflict_end');
+                if (hadLegacyRangeQuery) {
+                    currentUrl.searchParams.delete('leave_conflict_start');
+                    currentUrl.searchParams.delete('leave_conflict_end');
+                    window.history.replaceState(null, '', currentUrl);
+                }
+
+                var parseLocalDate = function (value) {
+                    var parts = value.split('-').map(Number);
+                    return new Date(parts[0], parts[1] - 1, parts[2]);
+                };
+
+                var formatDate = function (date) {
+                    var parsedDate = new Date(date + 'T00:00:00');
+                    return Number.isNaN(parsedDate.getTime())
+                        ? date
+                        : parsedDate.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+                };
+
+                var createElement = function (tagName, className, text) {
+                    var element = document.createElement(tagName);
+                    if (className) {
+                        element.className = className;
+                    }
+                    if (text !== undefined) {
+                        element.textContent = text;
+                    }
+
+                    return element;
+                };
+
+                var renderTimeline = function (data) {
+                    var days = data.days;
+                    var rows = data.rows;
+                    if (
+                        !Array.isArray(days)
+                        || days.length === 0
+                        || !Array.isArray(rows)
+                        || !Number.isInteger(data.conflict_date_count)
+                        || data.conflict_date_count < 0
+                    ) {
+                        throw new Error('The leave conflict response is invalid.');
+                    }
+
+                    timeline.replaceChildren();
+                    timeline.style.gridTemplateColumns =
+                        '220px repeat(' + days.length + ', minmax(24px, 1fr))';
+                    timeline.style.minWidth = (220 + 24 * days.length) + 'px';
+                    timeline.appendChild(createElement('div', 'leave-conflict-heading', 'Person / leave type'));
+
+                    days.forEach(function (day) {
+                        if (
+                            !day
+                            || typeof day.label !== 'string'
+                            || typeof day.date !== 'string'
+                            || !Array.isArray(day.conflicts)
+                        ) {
+                            throw new Error('The leave conflict date data is invalid.');
+                        }
+
+                        var hasConflict = day.conflicts.length > 0;
+                        var dayElement = createElement(
+                            'div',
+                            'leave-conflict-day' + (hasConflict ? ' is-conflict' : ''),
+                            day.label
+                        );
+                        dayElement.title = hasConflict
+                            ? 'Overlapping leave: ' + day.conflicts.join(', ')
+                            : day.date;
+                        timeline.appendChild(dayElement);
+                    });
+
+                    if (rows.length === 0) {
+                        var emptyMessage = createElement(
+                            'p',
+                            'text-muted p-3 mb-0',
+                            'No pending or approved leave requests for this date range.'
+                        );
+                        emptyMessage.style.gridColumn = '1 / -1';
+                        timeline.appendChild(emptyMessage);
+                    } else {
+                        rows.forEach(function (row) {
+                            if (
+                                !row
+                                || !Number.isInteger(row.employee_id)
+                                || typeof row.employee !== 'string'
+                                || !Array.isArray(row.leaves)
+                                || !Array.isArray(row.segments)
+                                || row.leaves.some(function (leave) {
+                                    return !leave
+                                        || !Number.isInteger(leave.application_id)
+                                        || typeof leave.leave_type !== 'string'
+                                        || typeof leave.from !== 'string'
+                                        || typeof leave.to !== 'string';
+                                })
+                            ) {
+                                throw new Error('The leave conflict employee data is invalid.');
+                            }
+
+                            var leaveDescriptions = row.leaves.map(function (leave) {
+                                return leave.leave_type + ' · '
+                                    + formatDate(leave.from) + '–' + formatDate(leave.to);
+                            });
+                            var employee = createElement('div', 'leave-conflict-person');
+                            employee.appendChild(createElement('strong', '', row.employee));
+                            var leaveDetails = createElement(
+                                'small',
+                                '',
+                                leaveDescriptions.join('; ')
+                            );
+                            leaveDetails.title = leaveDescriptions.join('; ');
+                            employee.appendChild(leaveDetails);
+                            timeline.appendChild(employee);
+
+                            var track = createElement('div', 'leave-conflict-track');
+                            track.style.gridColumn = '2 / -1';
+                            track.style.gridTemplateColumns =
+                                'repeat(' + days.length + ', minmax(24px, 1fr))';
+                            row.segments.forEach(function (segment) {
+                                if (
+                                    !segment
+                                    || !Number.isInteger(segment.start)
+                                    || !Number.isInteger(segment.end)
+                                    || segment.start < 1
+                                    || segment.end > days.length + 1
+                                    || segment.end <= segment.start
+                                ) {
+                                    throw new Error('The leave conflict segment data is invalid.');
+                                }
+
+                                var bar = createElement(
+                                    'span',
+                                    'leave-conflict-bar' + (segment.conflict ? ' is-conflict' : '')
+                                );
+                                bar.style.gridColumn = segment.start + ' / ' + segment.end;
+                                bar.title = segment.title || row.employee + ' — ' + row.leave_type;
+                                bar.setAttribute('aria-label', bar.title);
+                                track.appendChild(bar);
+                            });
+                            timeline.appendChild(track);
+                        });
+                    }
+
+                    conflictCount.textContent = data.conflict_date_count + ' conflict dates';
+                    noOverlaps.classList.toggle(
+                        'd-none',
+                        rows.length === 0 || data.conflict_date_count !== 0
+                    );
+                };
+
+                var loadRange = function (dates, picker) {
+                    if (dates.length === 0) {
+                        return;
+                    }
+
+                    var startDate = dates[0];
+                    var endDate = dates[1] || dates[0];
+                    var startValue = picker.formatDate(startDate, 'Y-m-d');
+                    var endValue = picker.formatDate(endDate, 'Y-m-d');
+                    if (activeRequest) {
+                        activeRequest.abort();
+                    }
+
+                    var requestController = new AbortController();
+                    activeRequest = requestController;
+                    card.setAttribute('aria-busy', 'true');
+                    feedback.classList.add('d-none');
+                    feedback.textContent = '';
+
+                    fetch(rangeForm.dataset.url, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-CSRF-TOKEN': rangeForm.dataset.csrfToken
+                        },
+                        body: new URLSearchParams({
+                            leave_conflict_start: startValue,
+                            leave_conflict_end: endValue
+                        }),
+                        signal: requestController.signal
+                    })
+                        .then(function (response) {
+                            return response.json().then(function (data) {
+                                if (!response.ok) {
+                                    throw new Error(data.message || 'Unable to load leave conflicts.');
+                                }
+
+                                return data;
+                            });
+                        })
+                        .then(function (data) {
+                            if (
+                                data.leaveConflictStartDate !== startValue
+                                || data.leaveConflictEndDate !== endValue
+                                || !data.leaveConflictTimeline
+                            ) {
+                                throw new Error('The leave conflict response does not match the selected dates.');
+                            }
+
+                            renderTimeline(data.leaveConflictTimeline);
+                            startInput.value = startValue;
+                            endInput.value = endValue;
+                            confirmedStart = startValue;
+                            confirmedEnd = endValue;
+                            rangeInput.dataset.startDate = startValue;
+                            rangeInput.dataset.endDate = endValue;
+                        })
+                        .catch(function (error) {
+                            if (error.name === 'AbortError' || activeRequest !== requestController) {
+                                return;
+                            }
+
+                            picker.setDate([
+                                parseLocalDate(confirmedStart),
+                                parseLocalDate(confirmedEnd)
+                            ], false);
+                            startInput.value = confirmedStart;
+                            endInput.value = confirmedEnd;
+                            feedback.classList.remove('d-none');
+                            feedback.textContent = error.message || 'Unable to load leave conflicts.';
+                        })
+                        .finally(function () {
+                            if (activeRequest === requestController) {
+                                activeRequest = null;
+                                card.setAttribute('aria-busy', 'false');
+                            }
+                        });
+                };
+
+                window.flatpickr(rangeInput, {
+                    mode: 'range',
+                    dateFormat: 'd/m/Y',
+                    defaultDate: [
+                        parseLocalDate(rangeInput.dataset.startDate),
+                        parseLocalDate(rangeInput.dataset.endDate)
+                    ],
+                    onChange: function (dates, dateString, picker) {
+                        if (dates.length === 2) {
+                            loadRange(dates, picker);
+                        }
+                    },
+                    onClose: function (dates, dateString, picker) {
+                        if (dates.length === 1) {
+                            loadRange(dates, picker);
+                        }
+                    }
+                });
             });
         </script>
     @endpush

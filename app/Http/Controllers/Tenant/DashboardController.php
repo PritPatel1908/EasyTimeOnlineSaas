@@ -47,6 +47,14 @@ class DashboardController extends Controller
         ])));
         $today = now();
         $tomorrow = $today->copy()->addDay();
+        $leaveConflictStartDate = $today->copy()->startOfMonth()->toDateString();
+        $leaveConflictEndDate = $today->copy()->endOfMonth()->toDateString();
+        $leaveConflictPeriodStart = Carbon::parse($leaveConflictStartDate)->startOfDay();
+        $leaveConflictPeriodEnd = Carbon::parse($leaveConflictEndDate)->endOfDay();
+        $leaveConflictTimeline = $this->leaveConflictTimeline(
+            $leaveConflictPeriodStart,
+            $leaveConflictPeriodEnd,
+        );
         $leaveDetailsPeriod = request()->validate([
             'leave_details_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
         ])['leave_details_period'] ?? 'today';
@@ -414,6 +422,9 @@ class DashboardController extends Controller
             'currentUserDob' => $user?->dob,
             'currentUserJoinDate' => $user?->join_date,
             'employeeProfile' => $employeeProfile,
+            'leaveConflictStartDate' => $leaveConflictStartDate,
+            'leaveConflictEndDate' => $leaveConflictEndDate,
+            'leaveConflictTimeline' => $leaveConflictTimeline,
             'leaveDetailsPeriod' => $leaveDetailsPeriod,
             'totalLeaves' => $leaveDetailsSummary['totalLeaves'],
             'pendingLeaveRequests' => $leaveDetailsSummary['pendingLeaveRequests'],
@@ -606,6 +617,22 @@ class DashboardController extends Controller
             now(),
             $period,
         ));
+    }
+
+    public function leaveConflicts(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'leave_conflict_start' => ['required', 'date_format:Y-m-d'],
+            'leave_conflict_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:leave_conflict_start'],
+        ]);
+        $periodStart = Carbon::parse($validated['leave_conflict_start'])->startOfDay();
+        $periodEnd = Carbon::parse($validated['leave_conflict_end'])->endOfDay();
+
+        return response()->json([
+            'leaveConflictStartDate' => $periodStart->toDateString(),
+            'leaveConflictEndDate' => $periodEnd->toDateString(),
+            'leaveConflictTimeline' => $this->leaveConflictTimeline($periodStart, $periodEnd),
+        ]);
     }
 
     public function leaveDetails(Request $request): JsonResponse
@@ -965,6 +992,227 @@ class DashboardController extends Controller
             ],
             default => [$today->copy()->startOfDay(), $today->copy()->endOfDay()],
         };
+    }
+
+    /**
+     * @return array{
+     *     days: array<int, array{date: string, label: string, conflicts: array<int, string>}>,
+     *     rows: array<int, array{
+     *         application_id: int,
+     *         employee_id: int,
+     *         employee: string,
+     *         leave_type: string,
+     *         from: string,
+     *         to: string,
+     *         segments: array<int, array{start: int, end: int, conflict: bool, title: string}>
+     *     }>,
+     *     conflict_date_count: int
+     * }
+     */
+    private function leaveConflictTimeline(Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $applications = LeaveApplication::query()
+            ->where('status', 1)
+            ->whereDate('from_date', '<=', $periodEnd->toDateString())
+            ->whereDate('to_date', '>=', $periodStart->toDateString())
+            ->whereHas('approval_statuses', static fn ($query) => $query->whereIn(
+                'approval_status',
+                ['draft', 'pending', 'approved'],
+            ))
+            ->whereDoesntHave('approval_statuses', static fn ($query) => $query->whereIn(
+                'approval_status',
+                ['rejected', 'cancelled'],
+            ))
+            ->with([
+                'users:id,name,fname,mname,lname',
+                'leave_type:id,code,description',
+            ])
+            ->orderBy('from_date')
+            ->orderBy('id')
+            ->get();
+
+        $rowsByEmployee = [];
+        $employeesByDateAndHalf = [];
+        $leaveCoverageByEmployeeAndDate = [];
+
+        foreach ($applications as $application) {
+            if ($application->from_date === null || $application->to_date === null) {
+                continue;
+            }
+
+            $applicationStart = Carbon::parse($application->from_date)->startOfDay();
+            $applicationEnd = Carbon::parse($application->to_date)->startOfDay();
+            $visibleStart = $applicationStart->copy();
+            if ($visibleStart->lt($periodStart)) {
+                $visibleStart = $periodStart->copy();
+            }
+            $visibleEnd = $applicationEnd->copy();
+            if ($visibleEnd->gt($periodEnd)) {
+                $visibleEnd = $periodEnd->copy();
+            }
+            $leaveType = $application->leave_type?->description
+                ?: $application->leave_type?->code
+                ?: 'Leave';
+
+            foreach ($application->users as $employee) {
+                $employeeId = (int) $employee->id;
+                $employeeName = $employee->name ?: trim(implode(' ', array_filter([
+                    $employee->fname,
+                    $employee->mname,
+                    $employee->lname,
+                ])));
+                if ($employeeName === '') {
+                    $employeeName = 'Employee '.$employee->id;
+                }
+
+                if (! isset($rowsByEmployee[$employeeId])) {
+                    $rowsByEmployee[$employeeId] = [
+                        'employee_id' => $employeeId,
+                        'employee' => $employeeName,
+                        'leaves' => [],
+                        'segments' => [],
+                    ];
+                }
+
+                $rowsByEmployee[$employeeId]['leaves'][] = [
+                    'application_id' => (int) $application->id,
+                    'leave_type' => $leaveType,
+                    'from' => $visibleStart->toDateString(),
+                    'to' => $visibleEnd->toDateString(),
+                ];
+
+                for ($date = $visibleStart->copy(); $date->lte($visibleEnd); $date->addDay()) {
+                    $dateKey = $date->toDateString();
+                    $leaveCoverageByEmployeeAndDate[$employeeId][$dateKey][$leaveType] = true;
+                    $firstHalf = true;
+                    $secondHalf = true;
+
+                    if ($application->is_only_half && $applicationStart->isSameDay($applicationEnd)) {
+                        $firstHalf = (bool) $application->is_first_half || ! $application->is_second_half;
+                        $secondHalf = (bool) $application->is_second_half || ! $application->is_first_half;
+                    } elseif ($date->isSameDay($applicationStart) && $application->is_second_half) {
+                        $firstHalf = false;
+                    } elseif ($date->isSameDay($applicationEnd) && $application->is_first_half) {
+                        $secondHalf = false;
+                    }
+
+                    if ($firstHalf) {
+                        $employeesByDateAndHalf[$dateKey]['first'][(int) $employee->id] = $employeeName;
+                    }
+                    if ($secondHalf) {
+                        $employeesByDateAndHalf[$dateKey]['second'][(int) $employee->id] = $employeeName;
+                    }
+                }
+            }
+        }
+
+        $rows = array_values($rowsByEmployee);
+        $conflictsByEmployeeAndDate = [];
+        $conflictingEmployeesByDate = [];
+        foreach ($employeesByDateAndHalf as $date => $halves) {
+            foreach ($halves as $employees) {
+                if (count($employees) < 2) {
+                    continue;
+                }
+
+                $conflictingEmployeesByDate[$date] = array_values(array_unique(array_merge(
+                    $conflictingEmployeesByDate[$date] ?? [],
+                    array_values($employees),
+                )));
+
+                foreach ($employees as $employeeId => $employeeName) {
+                    $otherEmployees = array_values(array_diff_key($employees, [(int) $employeeId => true]));
+                    $conflictsByEmployeeAndDate[$employeeId][$date] = array_values(array_unique(array_merge(
+                        $conflictsByEmployeeAndDate[$employeeId][$date] ?? [],
+                        $otherEmployees,
+                    )));
+                }
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $activeSegment = null;
+
+            $saveActiveSegment = static function () use (&$activeSegment, &$row): void {
+                if ($activeSegment === null) {
+                    return;
+                }
+
+                $activeSegment['title'] = $activeSegment['conflict']
+                    ? 'Overlapping leave on '.implode(', ', $activeSegment['conflict_dates']).': '
+                        .implode(', ', $activeSegment['conflicting_employees'])
+                    : implode(', ', $activeSegment['leave_types']);
+                unset(
+                    $activeSegment['conflict_dates'],
+                    $activeSegment['conflicting_employees'],
+                    $activeSegment['leave_types'],
+                );
+                $row['segments'][] = $activeSegment;
+                $activeSegment = null;
+            };
+
+            for ($date = $periodStart->copy(); $date->lte($periodEnd); $date->addDay()) {
+                $dateKey = $date->toDateString();
+                $leaveTypes = array_keys($leaveCoverageByEmployeeAndDate[$row['employee_id']][$dateKey] ?? []);
+                if ($leaveTypes === []) {
+                    $saveActiveSegment();
+                    continue;
+                }
+
+                $dayIndex = (int) $periodStart->diffInDays($date) + 1;
+                $conflictingEmployees = $conflictsByEmployeeAndDate[$row['employee_id']][$dateKey] ?? [];
+                $hasConflict = $conflictingEmployees !== [];
+
+                if (
+                    $activeSegment === null
+                    || $activeSegment['conflict'] !== $hasConflict
+                    || $activeSegment['end'] !== $dayIndex
+                ) {
+                    $saveActiveSegment();
+                    $activeSegment = [
+                        'start' => $dayIndex,
+                        'end' => $dayIndex + 1,
+                        'conflict' => $hasConflict,
+                        'leave_types' => [],
+                        'conflict_dates' => [],
+                        'conflicting_employees' => [],
+                    ];
+                } else {
+                    $activeSegment['end'] = $dayIndex + 1;
+                }
+
+                $activeSegment['leave_types'] = array_values(array_unique(array_merge(
+                    $activeSegment['leave_types'],
+                    $leaveTypes,
+                )));
+                if ($hasConflict) {
+                    $activeSegment['conflict_dates'][] = $date->format('d M');
+                    $activeSegment['conflicting_employees'] = array_values(array_unique(array_merge(
+                        $activeSegment['conflicting_employees'],
+                        $conflictingEmployees,
+                    )));
+                }
+            }
+
+            $saveActiveSegment();
+        }
+        unset($row);
+
+        $days = [];
+        for ($date = $periodStart->copy(); $date->lte($periodEnd); $date->addDay()) {
+            $dateKey = $date->toDateString();
+            $days[] = [
+                'date' => $dateKey,
+                'label' => $date->format('d'),
+                'conflicts' => $conflictingEmployeesByDate[$dateKey] ?? [],
+            ];
+        }
+
+        return [
+            'days' => $days,
+            'rows' => $rows,
+            'conflict_date_count' => count($conflictingEmployeesByDate),
+        ];
     }
 
     /**

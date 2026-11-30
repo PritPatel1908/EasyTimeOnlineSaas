@@ -33,6 +33,9 @@ class TenantDashboardTest extends TestCase
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name')->nullable();
+            $table->string('fname')->nullable();
+            $table->string('mname')->nullable();
+            $table->string('lname')->nullable();
             $table->string('code')->nullable();
             $table->string('email')->nullable();
             $table->string('number')->nullable();
@@ -133,6 +136,7 @@ class TenantDashboardTest extends TestCase
         Schema::create('leave_applications', function (Blueprint $table) {
             $table->id();
             $table->tinyInteger('status')->default(1);
+            $table->unsignedBigInteger('leave_type_id')->nullable();
             $table->dateTime('application_date')->nullable();
             $table->date('from_date')->nullable();
             $table->date('to_date')->nullable();
@@ -298,6 +302,83 @@ class TenantDashboardTest extends TestCase
             ['approvable_id' => 6, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
             ['approvable_id' => 7, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
         ]);
+        $monthStart = today()->startOfMonth();
+        DB::table('leave_applications')->insert([
+            [
+                'id' => 8,
+                'status' => 1,
+                'leave_type_id' => 1,
+                'application_date' => now(),
+                'from_date' => $monthStart->copy()->day(9)->toDateString(),
+                'to_date' => $monthStart->copy()->day(18)->toDateString(),
+                'is_only_half' => false,
+                'is_first_half' => false,
+                'is_second_half' => false,
+                'leave_count' => 10,
+            ],
+            [
+                'id' => 9,
+                'status' => 1,
+                'leave_type_id' => 1,
+                'application_date' => now(),
+                'from_date' => $monthStart->copy()->day(15)->toDateString(),
+                'to_date' => $monthStart->copy()->day(15)->toDateString(),
+                'is_only_half' => false,
+                'is_first_half' => false,
+                'is_second_half' => false,
+                'leave_count' => 1,
+            ],
+            [
+                'id' => 10,
+                'status' => 1,
+                'leave_type_id' => 1,
+                'application_date' => now(),
+                'from_date' => $monthStart->copy()->day(20)->toDateString(),
+                'to_date' => $monthStart->copy()->day(20)->toDateString(),
+                'is_only_half' => true,
+                'is_first_half' => true,
+                'is_second_half' => false,
+                'leave_count' => 0.5,
+            ],
+            [
+                'id' => 11,
+                'status' => 1,
+                'leave_type_id' => 1,
+                'application_date' => now(),
+                'from_date' => $monthStart->copy()->day(20)->toDateString(),
+                'to_date' => $monthStart->copy()->day(20)->toDateString(),
+                'is_only_half' => true,
+                'is_first_half' => false,
+                'is_second_half' => true,
+                'leave_count' => 0.5,
+            ],
+            [
+                'id' => 12,
+                'status' => 1,
+                'leave_type_id' => 1,
+                'application_date' => now(),
+                'from_date' => $monthStart->copy()->day(22)->toDateString(),
+                'to_date' => $monthStart->copy()->day(23)->toDateString(),
+                'is_only_half' => false,
+                'is_first_half' => false,
+                'is_second_half' => false,
+                'leave_count' => 2,
+            ],
+        ]);
+        DB::table('leave_application_users')->insert([
+            ['leave_application_id' => 8, 'user_id' => 2, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 9, 'user_id' => 3, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 10, 'user_id' => 6, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 11, 'user_id' => 7, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 12, 'user_id' => 2, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('approval_statuses')->insert([
+            ['approvable_id' => 8, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 9, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
+            ['approvable_id' => 10, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 11, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
+            ['approvable_id' => 12, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+        ]);
 
         foreach ([
             ['user_id' => 2, 'date' => today()->toDateString(), 'in_time' => now(), 'out_time' => now(), 'status_master_id' => $statusMasterIds['PP'], 'is_holiday' => false, 'is_weekoff' => false],
@@ -386,6 +467,70 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $leaveConflictTimeline = $response->getData()['leaveConflictTimeline'];
+        $this->assertSame(
+            today()->startOfMonth()->toDateString(),
+            $response->getData()['leaveConflictStartDate'],
+        );
+        $this->assertSame(
+            today()->endOfMonth()->toDateString(),
+            $response->getData()['leaveConflictEndDate'],
+        );
+        $conflictDay = collect($leaveConflictTimeline['days'])->firstWhere(
+            'date',
+            $monthStart->copy()->day(15)->toDateString(),
+        );
+        $this->assertContains('Employee 2', $conflictDay['conflicts']);
+        $this->assertContains('Employee 3', $conflictDay['conflicts']);
+        $halfDayOnlyDate = collect($leaveConflictTimeline['days'])->firstWhere(
+            'date',
+            $monthStart->copy()->day(20)->toDateString(),
+        );
+        $this->assertNotContains('Employee 6', $halfDayOnlyDate['conflicts']);
+        $this->assertNotContains('Employee 7', $halfDayOnlyDate['conflicts']);
+        $employee2TimelineRow = collect($leaveConflictTimeline['rows'])->firstWhere('employee_id', 2);
+        $this->assertCount(1, collect($leaveConflictTimeline['rows'])->where('employee_id', 2));
+        $this->assertEqualsCanonicalizing(
+            [3, 8, 12],
+            array_column($employee2TimelineRow['leaves'], 'application_id'),
+        );
+        $timelineApplicationIds = collect($leaveConflictTimeline['rows'])
+            ->flatMap(static fn (array $row): array => array_column($row['leaves'], 'application_id'))
+            ->all();
+        $this->assertContains(8, $timelineApplicationIds);
+        $this->assertContains(9, $timelineApplicationIds);
+        $this->assertNotContains(4, $timelineApplicationIds);
+        $nextMonthStart = $monthStart->copy()->addMonth();
+        $nextMonthEnd = $nextMonthStart->copy()->endOfMonth();
+        request()->query->set('leave_conflict_start', $nextMonthStart->toDateString());
+        request()->query->set('leave_conflict_end', $nextMonthEnd->toDateString());
+        $this->assertSame(
+            today()->startOfMonth()->toDateString(),
+            app(DashboardController::class)->index()->getData()['leaveConflictStartDate'],
+        );
+        request()->query->remove('leave_conflict_start');
+        request()->query->remove('leave_conflict_end');
+        $leaveConflictsRoute = app('router')->getRoutes()->getByName('tenant.dashboard.leave-conflicts');
+        $this->assertNotNull($leaveConflictsRoute);
+        $this->assertContains('POST', $leaveConflictsRoute->methods());
+        $this->assertNotContains('GET', $leaveConflictsRoute->methods());
+        $leaveConflictsRequest = Request::create(
+            '/dashboard/leave-conflicts',
+            'POST',
+            [
+                'leave_conflict_start' => $monthStart->copy()->day(15)->toDateString(),
+                'leave_conflict_end' => $monthStart->copy()->day(15)->toDateString(),
+            ],
+        );
+        $leaveConflictsResponse = app(DashboardController::class)
+            ->leaveConflicts($leaveConflictsRequest)
+            ->getData(true);
+        $this->assertSame(
+            $monthStart->copy()->day(15)->toDateString(),
+            $leaveConflictsResponse['leaveConflictStartDate'],
+        );
+        $this->assertCount(1, $leaveConflictsResponse['leaveConflictTimeline']['days']);
+        $this->assertSame(1, $leaveConflictsResponse['leaveConflictTimeline']['conflict_date_count']);
         $this->assertArrayHasKey('tenantId', $response->getData());
         $this->assertArrayHasKey('domain', $response->getData());
         $this->assertArrayHasKey('recentUsers', $response->getData());
