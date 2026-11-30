@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,42 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        URL::formatHostUsing(static function (string $root, $route): string {
+            $routeDomain = $route?->getDomain();
+            $generatedHost = parse_url($root, PHP_URL_HOST);
+            if (
+                ! is_string($routeDomain)
+                || ! str_contains($routeDomain, '{tenant}')
+                || ! is_string($generatedHost)
+            ) {
+                return $root;
+            }
+
+            $baseDomains = array_filter(config('tenancy.base_domains', []));
+            foreach ($baseDomains as $routeBaseDomain) {
+                $routeSuffix = '.'.trim((string) $routeBaseDomain, '.');
+                if (! str_ends_with($generatedHost, $routeSuffix)) {
+                    continue;
+                }
+
+                $generatedTenant = substr($generatedHost, 0, -strlen($routeSuffix));
+                foreach ($baseDomains as $activeBaseDomain) {
+                    $activeSuffix = '.'.trim((string) $activeBaseDomain, '.');
+                    $requestHost = request()->getHost();
+                    if (
+                        str_ends_with($requestHost, $activeSuffix)
+                        && substr($requestHost, 0, -strlen($activeSuffix)) === $generatedTenant
+                    ) {
+                        return request()->getSchemeAndHttpHost();
+                    }
+                }
+
+                return $root;
+            }
+
+            return $root;
+        });
+
         if ($this->app->runningInConsole()) {
             DevCommands::artisan(
                 'queue:listen --queue=notifications,import,export,activity-log,processing,low --tries=3 --timeout=0',
