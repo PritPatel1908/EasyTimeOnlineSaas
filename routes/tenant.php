@@ -127,6 +127,8 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                     ->name('tenant.dashboard.employee-status.employees');
                 Route::post('/dashboard/attendance-overview', [DashboardController::class, 'attendanceOverview'])
                     ->name('tenant.dashboard.attendance-overview');
+                Route::post('/dashboard/leave-details', [DashboardController::class, 'leaveDetails'])
+                    ->name('tenant.dashboard.leave-details');
                 Route::get('/index', function () {
                     return redirect()->route('tenant.dashboard', ['tenant' => request()->route('tenant')]);
                 })->name('tenant.index.legacy');

@@ -15,6 +15,7 @@ use App\Models\Tenant\Company;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Designation;
 use App\Models\Tenant\Grade;
+use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\LeaveType;
 use App\Models\Tenant\Location;
 use App\Models\Tenant\Machine;
@@ -46,6 +47,10 @@ class DashboardController extends Controller
         ])));
         $today = now();
         $tomorrow = $today->copy()->addDay();
+        $leaveDetailsPeriod = request()->validate([
+            'leave_details_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['leave_details_period'] ?? 'today';
+        $leaveDetailsSummary = $this->leaveDetailsSummary($user, $today, $leaveDetailsPeriod);
         $employeeStatusPeriod = request()->validate([
             'employee_status_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
         ])['employee_status_period'] ?? 'today';
@@ -409,6 +414,9 @@ class DashboardController extends Controller
             'currentUserDob' => $user?->dob,
             'currentUserJoinDate' => $user?->join_date,
             'employeeProfile' => $employeeProfile,
+            'leaveDetailsPeriod' => $leaveDetailsPeriod,
+            'totalLeaves' => $leaveDetailsSummary['totalLeaves'],
+            'pendingLeaveRequests' => $leaveDetailsSummary['pendingLeaveRequests'],
             'birthdaysToday' => $birthdaysToday,
             'birthdaysTomorrow' => $birthdaysTomorrow,
             'employeeGroupings' => $employeeGroupings,
@@ -598,6 +606,95 @@ class DashboardController extends Controller
             now(),
             $period,
         ));
+    }
+
+    public function leaveDetails(Request $request): JsonResponse
+    {
+        $period = $request->validate([
+            'leave_details_period' => ['required', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['leave_details_period'];
+
+        return response()->json([
+            'leaveDetailsPeriod' => $period,
+            ...$this->leaveDetailsSummary(
+                Auth::guard('tenant')->user(),
+                now(),
+                $period,
+            ),
+        ]);
+    }
+
+    /**
+     * @return array{totalLeaves: float, pendingLeaveRequests: int}
+     */
+    private function leaveDetailsSummary(?User $user, Carbon $today, string $period): array
+    {
+        if ($user === null) {
+            return ['totalLeaves' => 0.0, 'pendingLeaveRequests' => 0];
+        }
+
+        [$startDate, $endDate] = $this->periodDateRange($today, $period);
+        $approvedLeaveApplications = $user->leave_applications()
+            ->whereDate('from_date', '<=', $endDate->toDateString())
+            ->whereDate('to_date', '>=', $startDate->toDateString())
+            ->whereHas('approval_statuses', static fn ($query) => $query->where('approval_status', 'approved'))
+            ->whereDoesntHave('approval_statuses', static fn ($query) => $query->where('approval_status', '!=', 'approved'))
+            ->get([
+                'leave_applications.from_date',
+                'leave_applications.to_date',
+                'leave_applications.is_only_half',
+                'leave_applications.is_first_half',
+                'leave_applications.is_second_half',
+                'leave_applications.leave_count',
+            ]);
+        $totalLeaves = $approvedLeaveApplications->sum(
+            static function (LeaveApplication $application) use ($startDate, $endDate): float {
+                $applicationStart = $application->from_date->toDateString();
+                $applicationEnd = $application->to_date->toDateString();
+                $periodStart = $startDate->toDateString();
+                $periodEnd = $endDate->toDateString();
+
+                if ($applicationStart >= $periodStart && $applicationEnd <= $periodEnd) {
+                    return (float) $application->leave_count;
+                }
+
+                if ($application->is_only_half) {
+                    return 0.5;
+                }
+
+                $overlapStart = Carbon::parse(max($applicationStart, $periodStart));
+                $overlapEnd = Carbon::parse(min($applicationEnd, $periodEnd));
+                $leaveDays = (float) $overlapStart->diffInDays($overlapEnd) + 1;
+
+                if (
+                    $application->is_first_half
+                    && $applicationStart >= $periodStart
+                    && $applicationStart <= $periodEnd
+                ) {
+                    $leaveDays -= 0.5;
+                }
+
+                if (
+                    $application->is_second_half
+                    && $applicationEnd >= $periodStart
+                    && $applicationEnd <= $periodEnd
+                ) {
+                    $leaveDays -= 0.5;
+                }
+
+                return max(0, $leaveDays);
+            },
+        );
+        $pendingLeaveRequests = $user->leave_applications()
+            ->whereBetween('application_date', [$startDate, $endDate])
+            ->whereHas('approval_statuses', static fn ($query) => $query->where('approval_status', 'pending'))
+            ->whereDoesntHave('approval_statuses', static fn ($query) => $query->where('approval_status', 'rejected'))
+            ->count();
+
+        return [
+            'totalLeaves' => (float) $totalLeaves,
+            'pendingLeaveRequests' => $pendingLeaveRequests,
+        ];
     }
 
     /**

@@ -130,6 +130,26 @@ class TenantDashboardTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('leave_applications', function (Blueprint $table) {
+            $table->id();
+            $table->tinyInteger('status')->default(1);
+            $table->dateTime('application_date')->nullable();
+            $table->date('from_date')->nullable();
+            $table->date('to_date')->nullable();
+            $table->boolean('is_only_half')->default(false);
+            $table->boolean('is_first_half')->default(false);
+            $table->boolean('is_second_half')->default(false);
+            $table->decimal('leave_count', 10, 2)->nullable();
+            $table->softDeletes();
+        });
+
+        Schema::create('leave_application_users', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('leave_application_id');
+            $table->unsignedBigInteger('user_id');
+            $table->timestamps();
+        });
+
         Schema::create('status_musters', function (Blueprint $table) {
             $table->id();
             $table->date('date');
@@ -248,6 +268,36 @@ class TenantDashboardTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $todayDate = today()->toDateString();
+        $yesterdayDate = today()->subDay()->toDateString();
+        DB::table('leave_applications')->insert([
+            ['id' => 1, 'status' => 1, 'application_date' => now(), 'from_date' => $todayDate, 'to_date' => $todayDate, 'leave_count' => 1, 'deleted_at' => null],
+            ['id' => 2, 'status' => 1, 'application_date' => now(), 'from_date' => $todayDate, 'to_date' => $todayDate, 'leave_count' => 1.5, 'deleted_at' => null],
+            ['id' => 3, 'status' => 1, 'application_date' => now(), 'from_date' => $todayDate, 'to_date' => $todayDate, 'leave_count' => 1, 'deleted_at' => null],
+            ['id' => 4, 'status' => 1, 'application_date' => now(), 'from_date' => $todayDate, 'to_date' => $todayDate, 'leave_count' => 1, 'deleted_at' => null],
+            ['id' => 5, 'status' => 1, 'application_date' => now()->subDay(), 'from_date' => $yesterdayDate, 'to_date' => $yesterdayDate, 'leave_count' => 2.5, 'deleted_at' => null],
+            ['id' => 6, 'status' => 1, 'application_date' => now()->subDay(), 'from_date' => $todayDate, 'to_date' => $todayDate, 'leave_count' => 1, 'deleted_at' => null],
+            ['id' => 7, 'status' => 1, 'application_date' => now(), 'from_date' => $yesterdayDate, 'to_date' => today()->copy()->addDay()->toDateString(), 'leave_count' => 3, 'deleted_at' => null],
+        ]);
+        DB::table('leave_application_users')->insert([
+            ['leave_application_id' => 1, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 2, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 3, 'user_id' => 2, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 4, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 5, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 6, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['leave_application_id' => 7, 'user_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('approval_statuses')->insert([
+            ['approvable_id' => 1, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 2, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
+            ['approvable_id' => 3, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 4, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 4, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'rejected'],
+            ['approvable_id' => 5, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
+            ['approvable_id' => 6, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'pending'],
+            ['approvable_id' => 7, 'approvable_type' => \App\Models\Tenant\LeaveApplication::class, 'approval_status' => 'approved'],
+        ]);
 
         foreach ([
             ['user_id' => 2, 'date' => today()->toDateString(), 'in_time' => now(), 'out_time' => now(), 'status_master_id' => $statusMasterIds['PP'], 'is_holiday' => false, 'is_weekoff' => false],
@@ -341,6 +391,9 @@ class TenantDashboardTest extends TestCase
         $this->assertArrayHasKey('recentUsers', $response->getData());
         $this->assertSame('Aarav Patel', $response->getData()['currentUserName']);
         $this->assertSame('employee-profiles/aarav.png', $response->getData()['currentUserProfilePic']);
+        $this->assertSame(2.5, $response->getData()['totalLeaves']);
+        $this->assertSame(1, $response->getData()['pendingLeaveRequests']);
+        $this->assertSame('today', $response->getData()['leaveDetailsPeriod']);
         $this->assertSame('1990-03-10', $response->getData()['currentUserDob']->toDateString());
         $this->assertSame('2020-06-15', $response->getData()['currentUserJoinDate']->toDateString());
         $this->assertSame([
@@ -450,6 +503,19 @@ class TenantDashboardTest extends TestCase
         $this->assertSame(1, $attendanceOverviewResponse['attendanceOverviewTotal']);
         $this->assertSame(1, $attendanceOverviewResponse['attendanceOverviewCounts']['present']);
         $this->assertSame(0, $attendanceOverviewResponse['attendanceOverviewCounts']['late']);
+        $leaveDetailsRequest = Request::create(
+            '/dashboard/leave-details',
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            json_encode(['leave_details_period' => 'yesterday'])
+        );
+        $leaveDetailsResponse = app(DashboardController::class)->leaveDetails($leaveDetailsRequest)->getData(true);
+        $this->assertSame('yesterday', $leaveDetailsResponse['leaveDetailsPeriod']);
+        $this->assertSame(3.5, $leaveDetailsResponse['totalLeaves']);
+        $this->assertSame(1, $leaveDetailsResponse['pendingLeaveRequests']);
         $this->assertSame(5, $response->getData()['employeeGroupings']['department']['summaryCount']);
         $this->assertSame(3, $response->getData()['employeeGroupings']['department']['summaryPresentCount']);
         $this->assertSame(1, $response->getData()['employeeGroupings']['department']['summaryAbsentCount']);

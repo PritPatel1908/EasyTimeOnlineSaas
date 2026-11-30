@@ -68,6 +68,10 @@
         margin: 0;
     }
 
+    #dashboard-widget-grid-secondary {
+        align-items: stretch;
+    }
+
     #dashboard-widget-grid > *,
     #dashboard-widget-grid-secondary > *,
     #dashboard-widget-grid-tertiary > * {
@@ -80,6 +84,15 @@
 
     .row > [data-dashboard-resizable-card] {
         min-width: 0;
+    }
+
+    #dashboard-widget-grid-tertiary > [data-dashboard-resizable-card="leave-summary"] {
+        align-self: stretch;
+    }
+
+    .dashboard-leave-summary-body {
+        display: flex;
+        flex-direction: column;
     }
 
     .dashboard-widget-width-select-container {
@@ -1253,7 +1266,7 @@
                     <div class="card-body">
                         <div class="small text-danger d-none mb-2" data-attendance-overview-feedback role="status"
                             aria-live="polite"></div>
-                        <div class="chartjs-wrapper-demo position-relative mb-4">
+                        <div class="chartjs-wrapper-demo position-relative mb-3">
                             <canvas id="attendance" height="200"></canvas>
                             <div class="position-absolute text-center attendance-canvas">
                                 <p class="fs-13 mb-1">Total Attendance</p>
@@ -1261,7 +1274,7 @@
                                     data-attendance-overview-total-value="{{ $attendanceOverviewTotal }}">{{ number_format($attendanceOverviewTotal) }}</h3>
                             </div>
                         </div>
-                        <p class="text-muted fs-12 mb-3">
+                        <p class="text-muted fs-12 mb-2">
                             Each segment shows a status count for the selected period; the center shows total attendance records.
                         </p>
                         <h6 class="mb-2">Status</h6>
@@ -1331,7 +1344,7 @@
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="clock-in-out-employee-list mb-3" aria-label="Employees with attendance today">
+                        <div class="clock-in-out-employee-list mb-2" aria-label="Employees with attendance today">
                             @forelse ($clockInOutEmployees as $employee)
                                 @php($detailsId = 'clock-in-out-details-'.$employee['id'])
                                 <div class="clock-in-out-employee-row mb-3 p-2 border border-dashed br-5">
@@ -1409,12 +1422,12 @@
                                 </div>
                             @endif
                         </div>
-                        <div class="clock-in-out-status-viewport mb-3">
+                        <div class="clock-in-out-status-viewport mb-2">
                             <div class="clock-in-out-status-track" data-clock-in-out-status-track>
                                 @forelse ($clockInOutStatusRecords as $index => $record)
                                     <div class="clock-in-out-status-slide" data-clock-in-out-status-slide
                                         aria-hidden="{{ $index === 0 ? 'false' : 'true' }}">
-                                        <div class="d-flex align-items-center justify-content-between mb-3 p-2 border border-dashed br-5">
+                                        <div class="d-flex align-items-center justify-content-between mb-2 p-2 border border-dashed br-5">
                                             <div class="d-flex align-items-center min-w-0">
                                                 <span class="avatar flex-shrink-0">
                                                     <img src="{{ $record['profile_pic_url'] ?: URL::asset('build/img/profiles/avatar-24.jpg') }}"
@@ -1423,10 +1436,6 @@
                                                 <div class="ms-2 min-w-0">
                                                     <h6 class="fs-14 fw-medium text-truncate mb-0">
                                                         {{ $record['name'] }}
-                                                        <span class="fs-10 fw-medium d-inline-flex align-items-center badge {{ $record['status'] === 'Late' ? 'badge-danger' : 'badge-warning' }}">
-                                                            <i class="ti ti-clock-hour-11 me-1"></i>
-                                                            {{ $record['status'] }} ({{ $record['status_minutes'] }} Min)
-                                                        </span>
                                                     </h6>
                                                     <p class="fs-13 mb-0 text-truncate">{{ $record['designation'] }}</p>
                                                 </div>
@@ -1435,9 +1444,9 @@
                                                 <a href="javascript:void(0);" class="link-default me-2">
                                                     <i class="ti ti-clock-share"></i>
                                                 </a>
-                                                <span class="fs-10 fw-medium d-inline-flex align-items-center badge badge-success">
-                                                    <i class="ti ti-circle-filled fs-5 me-1"></i>
-                                                    {{ intdiv($record['work_time'], 60) }}:{{ str_pad((string) ($record['work_time'] % 60), 2, '0', STR_PAD_LEFT) }} Hrs
+                                                <span class="fs-10 fw-medium d-inline-flex align-items-center badge {{ $record['status'] === 'Late' ? 'badge-danger' : 'badge-warning' }}">
+                                                    <i class="ti ti-clock-hour-11 me-1"></i>
+                                                    {{ $record['status'] }} ({{ $record['status_minutes'] }} Min)
                                                 </span>
                                             </div>
                                         </div>
@@ -1541,7 +1550,7 @@
                 data-dashboard-resizable-card="leave-summary" data-dashboard-widget-label="Leave Details"
                 data-dashboard-widget-width="3" data-dashboard-widget-width-mode="custom"
                 data-dashboard-layout-user="{{ $currentUserId }}">
-                <div class="card flex-fill">
+                <div class="card flex-fill" data-leave-details-card aria-busy="false">
                     <div class="card-header dashboard-widget-positioned-header">
                         <div class="dashboard-widget-position-controls">
                             <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
@@ -1573,64 +1582,42 @@
                             </div>
                             <div class="d-flex align-items-center justify-content-between flex-wrap row-gap-2">
                                 <h5 class="mb-0">Leave Details</h5>
-                                <div class="dropdown">
-                                    <a href="javascript:void(0);"
-                                        class="border btn btn-white btn-md d-inline-flex align-items-center"
-                                        data-bs-toggle="dropdown">
-                                        <i class="ti ti-calendar me-1 fs-14"></i>2026
-                                    </a>
-                                    <ul class="dropdown-menu dropdown-menu-end p-3">
-                                        <li><a href="javascript:void(0);" class="dropdown-item rounded-1">2026</a></li>
-                                        <li><a href="javascript:void(0);" class="dropdown-item rounded-1">2025</a></li>
-                                        <li><a href="javascript:void(0);" class="dropdown-item rounded-1">2024</a></li>
-                                    </ul>
+                                <div class="employee-status-period-select-container">
+                                    <select class="form-control select2 employee-status-period-select"
+                                        name="leave_details_period" aria-label="Leave Details period"
+                                        data-leave-details-period
+                                        data-leave-details-url="{{ url('dashboard/leave-details') }}"
+                                        data-csrf-token="{{ csrf_token() }}">
+                                        <option value="today" @selected($leaveDetailsPeriod === 'today')>Today</option>
+                                        <option value="yesterday" @selected($leaveDetailsPeriod === 'yesterday')>Yesterday</option>
+                                        <option value="this_week" @selected($leaveDetailsPeriod === 'this_week')>This Week</option>
+                                        <option value="last_week" @selected($leaveDetailsPeriod === 'last_week')>Last Week</option>
+                                        <option value="this_month" @selected($leaveDetailsPeriod === 'this_month')>This Month</option>
+                                        <option value="last_month" @selected($leaveDetailsPeriod === 'last_month')>Last Month</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="card-body">
+                    <div class="card-body dashboard-leave-summary-body">
+                        <div class="small text-danger d-none mb-2" data-leave-details-feedback role="status"
+                            aria-live="polite"></div>
                         <div class="row align-items-center">
-                            <div class="col-sm-6">
+                            <div class="col-6">
                                 <div class="mb-4">
                                     <span class="d-block mb-1">Total Leaves</span>
-                                    <h4>16</h4>
+                                    <h4 data-leave-details-total>{{ $totalLeaves }}</h4>
                                 </div>
                             </div>
-                            <div class="col-sm-6">
-                                <div class="mb-4">
-                                    <span class="d-block mb-1">Taken</span>
-                                    <h4>10</h4>
-                                </div>
-                            </div>
-                            <div class="col-sm-6">
-                                <div class="mb-4">
-                                    <span class="d-block mb-1">Absent</span>
-                                    <h4>2</h4>
-                                </div>
-                            </div>
-                            <div class="col-sm-6">
+                            <div class="col-6">
                                 <div class="mb-4">
                                     <span class="d-block mb-1">Request</span>
-                                    <h4>0</h4>
+                                    <h4 data-leave-details-requests>{{ $pendingLeaveRequests }}</h4>
                                 </div>
-                            </div>
-                            <div class="col-sm-6">
-                                <div class="mb-4">
-                                    <span class="d-block mb-1">Worked Days</span>
-                                    <h4>240</h4>
-                                </div>
-                            </div>
-                            <div class="col-sm-6">
-                                <div class="mb-4">
-                                    <span class="d-block mb-1">Loss of Pay</span>
-                                    <h4>2</h4>
-                                </div>
-                            </div>
-                            <div class="col-sm-12">
-                                <a href="#" class="btn btn-dark w-100" data-bs-toggle="modal"
-                                    data-bs-target="#add_leaves">Apply New Leave</a>
                             </div>
                         </div>
+                        <a href="#" class="btn btn-dark w-100 mt-auto" data-bs-toggle="modal"
+                            data-bs-target="#add_leaves">Apply New Leave</a>
                     </div>
                 </div>
             </div>
@@ -3643,6 +3630,79 @@
                         .finally(function () {
                             periodSelect.disabled = false;
                             statusCard.setAttribute('aria-busy', 'false');
+                        });
+                });
+            });
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const periodSelect = document.querySelector('[data-leave-details-period]');
+                const card = periodSelect && periodSelect.closest('[data-leave-details-card]');
+                if (!periodSelect || !card) {
+                    return;
+                }
+
+                const feedback = card.querySelector('[data-leave-details-feedback]');
+                const totalLeaves = card.querySelector('[data-leave-details-total]');
+                const pendingRequests = card.querySelector('[data-leave-details-requests]');
+                const leaveCountFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+                const requestCountFormatter = new Intl.NumberFormat();
+                let confirmedPeriod = periodSelect.value;
+
+                periodSelect.addEventListener('change', function () {
+                    const selectedPeriod = periodSelect.value;
+                    card.setAttribute('aria-busy', 'true');
+                    periodSelect.disabled = true;
+                    feedback.classList.add('d-none');
+                    feedback.textContent = '';
+
+                    fetch(periodSelect.dataset.leaveDetailsUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': periodSelect.dataset.csrfToken,
+                        },
+                        body: JSON.stringify({ leave_details_period: selectedPeriod }),
+                    })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('Leave Details request failed.');
+                            }
+
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            if (
+                                !data
+                                || data.leaveDetailsPeriod !== selectedPeriod
+                                || !Number.isFinite(data.totalLeaves)
+                                || data.totalLeaves < 0
+                                || !Number.isInteger(data.pendingLeaveRequests)
+                                || data.pendingLeaveRequests < 0
+                            ) {
+                                throw new Error('Leave Details response is invalid.');
+                            }
+
+                            totalLeaves.textContent = leaveCountFormatter.format(data.totalLeaves);
+                            pendingRequests.textContent = requestCountFormatter.format(data.pendingLeaveRequests);
+                            confirmedPeriod = data.leaveDetailsPeriod;
+                            feedback.classList.add('d-none');
+                            feedback.textContent = '';
+                        })
+                        .catch(function () {
+                            if (periodSelect.tomselect) {
+                                periodSelect.tomselect.setValue(confirmedPeriod, true);
+                            } else {
+                                periodSelect.value = confirmedPeriod;
+                            }
+
+                            feedback.classList.remove('d-none');
+                            feedback.textContent = 'Unable to update Leave Details. Please try again.';
+                        })
+                        .finally(function () {
+                            periodSelect.disabled = false;
+                            card.setAttribute('aria-busy', 'false');
                         });
                 });
             });
