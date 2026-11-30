@@ -250,6 +250,9 @@ class TenantDashboardTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->date('date');
+            $table->string('shift_code')->nullable();
+            $table->dateTime('shift_in_time')->nullable();
+            $table->dateTime('shift_out_time')->nullable();
             $table->dateTime('in_time')->nullable();
             $table->dateTime('out_time')->nullable();
             $table->boolean('is_absent')->default(false);
@@ -263,7 +266,10 @@ class TenantDashboardTest extends TestCase
             $table->unsignedInteger('early_minutes')->default(0);
             $table->boolean('is_over_time')->default(false);
             $table->unsignedInteger('work_time')->default(0);
+            $table->unsignedInteger('row_overtime_minutes')->default(0);
             $table->unsignedInteger('total_overtime_minutes')->default(0);
+            $table->unsignedInteger('approved_overtime_minutes')->default(0);
+            $table->string('remarks')->nullable();
         });
 
         DB::table('leave_types')->insert([
@@ -402,6 +408,10 @@ class TenantDashboardTest extends TestCase
                 'is_early' => true,
                 'early_minutes' => 15,
                 'work_time' => 561,
+                'is_over_time' => true,
+                'row_overtime_minutes' => 125,
+                'total_overtime_minutes' => 125,
+                'approved_overtime_minutes' => 60,
             ]);
         foreach ([
             [
@@ -467,6 +477,14 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $employeeOvertimeChart = $response->getData()['employeeOvertimeChart'];
+        $this->assertSame(today()->startOfMonth()->toDateString(), $employeeOvertimeChart['start_date']);
+        $this->assertSame(today()->endOfMonth()->toDateString(), $employeeOvertimeChart['end_date']);
+        $employee2Overtime = collect($employeeOvertimeChart['employees'])
+            ->firstWhere('user_id', 2);
+        $this->assertSame(125, $employee2Overtime['total_minutes']);
+        $this->assertSame(60, $employee2Overtime['approved_minutes']);
+        $this->assertSame(1, $employee2Overtime['record_count']);
         $leaveConflictTimeline = $response->getData()['leaveConflictTimeline'];
         $this->assertSame(
             today()->startOfMonth()->toDateString(),
@@ -514,6 +532,81 @@ class TenantDashboardTest extends TestCase
         $this->assertNotNull($leaveConflictsRoute);
         $this->assertContains('POST', $leaveConflictsRoute->methods());
         $this->assertNotContains('GET', $leaveConflictsRoute->methods());
+        $overtimeDetailsRoute = app('router')->getRoutes()->getByName('tenant.dashboard.overtime-details');
+        $this->assertNotNull($overtimeDetailsRoute);
+        $this->assertContains('POST', $overtimeDetailsRoute->methods());
+        $overtimeChartRoute = app('router')->getRoutes()->getByName('tenant.dashboard.overtime-chart');
+        $this->assertNotNull($overtimeChartRoute);
+        $this->assertContains('POST', $overtimeChartRoute->methods());
+        $overtimeChartRange = [
+            'overtime_start' => today()->toDateString(),
+            'overtime_end' => today()->toDateString(),
+        ];
+        $overtimeChartResponse = app(DashboardController::class)
+            ->overtimeChart(Request::create('/dashboard/overtime/chart', 'POST', $overtimeChartRange))
+            ->getData(true);
+        $this->assertSame($overtimeChartRange['overtime_start'], $overtimeChartResponse['start_date']);
+        $this->assertSame($overtimeChartRange['overtime_end'], $overtimeChartResponse['end_date']);
+        $this->assertSame(
+            125,
+            collect($overtimeChartResponse['employees'])->firstWhere('user_id', 2)['total_minutes'],
+        );
+        $overtimeDetailsResponse = app(DashboardController::class)
+            ->overtimeDetails(Request::create(
+                '/dashboard/overtime/details',
+                'POST',
+                ['user_id' => 2] + $overtimeChartRange,
+            ))
+            ->getData(true);
+        $this->assertSame('Employee 2', $overtimeDetailsResponse['employee']);
+        $this->assertSame(
+            today()->format('d M Y').' – '.today()->format('d M Y'),
+            $overtimeDetailsResponse['period'],
+        );
+        $this->assertSame($overtimeChartRange['overtime_start'], $overtimeDetailsResponse['start_date']);
+        $this->assertCount(1, $overtimeDetailsResponse['records']);
+        $this->assertSame(125, $overtimeDetailsResponse['records'][0]['total_overtime_minutes']);
+        $this->assertSame(60, $overtimeDetailsResponse['records'][0]['approved_overtime_minutes']);
+        $this->assertSame([
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => 10,
+            'total' => 1,
+        ], $overtimeDetailsResponse['pagination']);
+        for ($daysAgo = 1; $daysAgo <= 10; $daysAgo++) {
+            DB::table('attendances'.now()->year)->insert([
+                'user_id' => 2,
+                'date' => today()->subDays($daysAgo)->toDateString(),
+                'total_overtime_minutes' => 30,
+            ]);
+        }
+        $overtimePaginationRange = [
+            'overtime_start' => today()->subDays(10)->toDateString(),
+            'overtime_end' => today()->toDateString(),
+        ];
+        $overtimePageOne = app(DashboardController::class)
+            ->overtimeDetails(Request::create(
+                '/dashboard/overtime/details',
+                'POST',
+                ['user_id' => 2, 'per_page' => 10] + $overtimePaginationRange,
+            ))
+            ->getData(true);
+        $this->assertCount(10, $overtimePageOne['records']);
+        $this->assertSame([
+            'current_page' => 1,
+            'last_page' => 2,
+            'per_page' => 10,
+            'total' => 11,
+        ], $overtimePageOne['pagination']);
+        $overtimePageTwo = app(DashboardController::class)
+            ->overtimeDetails(Request::create(
+                '/dashboard/overtime/details',
+                'POST',
+                ['user_id' => 2, 'page' => 2, 'per_page' => 10] + $overtimePaginationRange,
+            ))
+            ->getData(true);
+        $this->assertCount(1, $overtimePageTwo['records']);
+        $this->assertSame(2, $overtimePageTwo['pagination']['current_page']);
         $leaveConflictsRequest = Request::create(
             '/dashboard/leave-conflicts',
             'POST',

@@ -33,6 +33,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -54,6 +55,12 @@ class DashboardController extends Controller
         $leaveConflictTimeline = $this->leaveConflictTimeline(
             $leaveConflictPeriodStart,
             $leaveConflictPeriodEnd,
+        );
+        $overtimePeriodStart = $today->copy()->startOfMonth();
+        $overtimePeriodEnd = $today->copy()->endOfMonth();
+        $employeeOvertimeChart = $this->employeeOvertimeChartData(
+            $overtimePeriodStart,
+            $overtimePeriodEnd,
         );
         $leaveDetailsPeriod = request()->validate([
             'leave_details_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
@@ -425,6 +432,7 @@ class DashboardController extends Controller
             'leaveConflictStartDate' => $leaveConflictStartDate,
             'leaveConflictEndDate' => $leaveConflictEndDate,
             'leaveConflictTimeline' => $leaveConflictTimeline,
+            'employeeOvertimeChart' => $employeeOvertimeChart,
             'leaveDetailsPeriod' => $leaveDetailsPeriod,
             'totalLeaves' => $leaveDetailsSummary['totalLeaves'],
             'pendingLeaveRequests' => $leaveDetailsSummary['pendingLeaveRequests'],
@@ -649,6 +657,185 @@ class DashboardController extends Controller
                 $period,
             ),
         ]);
+    }
+
+    public function overtimeChart(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'overtime_start' => ['required', 'date_format:Y-m-d'],
+            'overtime_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:overtime_start'],
+        ]);
+
+        return response()->json($this->employeeOvertimeChartData(
+            Carbon::parse($validated['overtime_start'])->startOfDay(),
+            Carbon::parse($validated['overtime_end'])->endOfDay(),
+        ));
+    }
+
+    public function overtimeDetails(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'overtime_start' => ['required', 'date_format:Y-m-d'],
+            'overtime_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:overtime_start'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50,100'],
+        ]);
+        $userId = (int) $validated['user_id'];
+        $perPage = (int) ($validated['per_page'] ?? 10);
+        $page = (int) ($validated['page'] ?? 1);
+        $employee = User::query()
+            ->where('user_type', 'employee')
+            ->findOrFail($userId);
+        $periodStart = Carbon::parse($validated['overtime_start'])->startOfDay();
+        $periodEnd = Carbon::parse($validated['overtime_end'])->endOfDay();
+        $allRecords = $this->attendanceOvertimeRecords($periodStart, $periodEnd, $userId)
+            ->sortBy(static fn (Attendance $attendance): string => $attendance->date?->toDateString() ?? '')
+            ->values();
+        $total = $allRecords->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $lastPage);
+        $records = $allRecords
+            ->forPage($page, $perPage)
+            ->map(static fn (Attendance $attendance): array => [
+                'date' => $attendance->date?->toDateString(),
+                'shift' => $attendance->shift_code,
+                'shift_in' => $attendance->shift_in_time?->format('H:i'),
+                'shift_out' => $attendance->shift_out_time?->format('H:i'),
+                'in_time' => $attendance->in_time?->format('H:i'),
+                'out_time' => $attendance->out_time?->format('H:i'),
+                'work_minutes' => (int) ($attendance->work_time ?? 0),
+                'row_overtime_minutes' => (int) ($attendance->row_overtime_minutes ?? 0),
+                'total_overtime_minutes' => (int) $attendance->total_overtime_minutes,
+                'approved_overtime_minutes' => (int) ($attendance->approved_overtime_minutes ?? 0),
+                'status' => $attendance->status_master?->code,
+                'remarks' => $attendance->remarks,
+            ])
+            ->values();
+        $employeeName = $employee->name ?: trim(implode(' ', array_filter([
+            $employee->fname,
+            $employee->mname,
+            $employee->lname,
+        ])));
+
+        return response()->json([
+            'employee' => $employeeName !== '' ? $employeeName : 'Employee '.$employee->id,
+            'period' => $this->overtimePeriodLabel($periodStart, $periodEnd),
+            'start_date' => $periodStart->toDateString(),
+            'end_date' => $periodEnd->toDateString(),
+            'records' => $records,
+            'pagination' => [
+                'current_page' => $page,
+                'last_page' => $lastPage,
+                'per_page' => $perPage,
+                'total' => $total,
+            ],
+        ]);
+    }
+
+    /**
+     * @return array{period: string, start_date: string, end_date: string, employees: array<int, array{user_id: int, employee: string, total_minutes: int, approved_minutes: int, record_count: int}>}
+     */
+    private function employeeOvertimeChartData(Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $records = $this->attendanceOvertimeRecords($periodStart, $periodEnd);
+        $employees = $records
+            ->filter(static fn (Attendance $attendance): bool => $attendance->user !== null)
+            ->groupBy('user_id')
+            ->map(static function ($employeeRecords): array {
+                /** @var Attendance $firstRecord */
+                $firstRecord = $employeeRecords->first();
+                $employee = $firstRecord->user;
+                $name = $employee->name ?: trim(implode(' ', array_filter([
+                    $employee->fname,
+                    $employee->mname,
+                    $employee->lname,
+                ])));
+
+                return [
+                    'user_id' => (int) $employee->id,
+                    'employee' => $name !== '' ? $name : 'Employee '.$employee->id,
+                    'total_minutes' => (int) $employeeRecords->sum('total_overtime_minutes'),
+                    'approved_minutes' => (int) $employeeRecords->sum('approved_overtime_minutes'),
+                    'record_count' => $employeeRecords->count(),
+                ];
+            })
+            ->sortBy('employee', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+
+        return [
+            'period' => $this->overtimePeriodLabel($periodStart, $periodEnd),
+            'start_date' => $periodStart->toDateString(),
+            'end_date' => $periodEnd->toDateString(),
+            'employees' => $employees,
+        ];
+    }
+
+    /**
+     * @return EloquentCollection<int, Attendance>
+     */
+    private function attendanceOvertimeRecords(
+        Carbon $periodStart,
+        Carbon $periodEnd,
+        ?int $userId = null,
+    ): EloquentCollection {
+        $records = new EloquentCollection();
+
+        for ($year = (int) $periodStart->year; $year <= (int) $periodEnd->year; $year++) {
+            if (! Schema::hasTable('attendances'.$year)) {
+                continue;
+            }
+
+            $yearStart = $year === (int) $periodStart->year
+                ? $periodStart->toDateString()
+                : $year.'-01-01';
+            $yearEnd = $year === (int) $periodEnd->year
+                ? $periodEnd->toDateString()
+                : $year.'-12-31';
+            $query = Attendance::year($year)
+                ->whereBetween('date', [$yearStart, $yearEnd])
+                ->where('total_overtime_minutes', '>', 0)
+                ->with('user:id,name,fname,mname,lname');
+
+            if ($userId !== null) {
+                $query->where('user_id', $userId)
+                    ->with('status_master:id,code');
+            }
+
+            $records = $records->concat($query->get($userId === null
+                ? ['user_id', 'total_overtime_minutes', 'approved_overtime_minutes']
+                : [
+                    'user_id',
+                    'date',
+                    'shift_code',
+                    'shift_in_time',
+                    'shift_out_time',
+                    'in_time',
+                    'out_time',
+                    'work_time',
+                    'row_overtime_minutes',
+                    'total_overtime_minutes',
+                    'approved_overtime_minutes',
+                    'remarks',
+                    'status_master_id',
+                ]));
+        }
+
+        return new EloquentCollection($records->all());
+    }
+
+    private function overtimePeriodLabel(Carbon $periodStart, Carbon $periodEnd): string
+    {
+        if (
+            $periodStart->format('Y-m') === $periodEnd->format('Y-m')
+            && $periodStart->isSameDay($periodStart->copy()->startOfMonth())
+            && $periodEnd->isSameDay($periodEnd->copy()->endOfMonth())
+        ) {
+            return $periodStart->format('F Y');
+        }
+
+        return $periodStart->format('d M Y').' – '.$periodEnd->format('d M Y');
     }
 
     /**

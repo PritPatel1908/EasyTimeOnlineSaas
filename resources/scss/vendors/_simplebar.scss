@@ -147,7 +147,7 @@
     &:before {
         position: absolute;
         content: "";
-        background: #a2adb7;
+        background: variables.$primary;
         border-radius: 7px;
         left: 0;
         right: 0;
@@ -228,7 +228,7 @@
     }
 
     &::-webkit-scrollbar-thumb {
-        background-color: rgba(0, 0, 0, 0.2);
+        background-color: rgba(variables.$primary, 0.5);
         border-radius: 10px;
         margin-right: 5px;
         border: none;

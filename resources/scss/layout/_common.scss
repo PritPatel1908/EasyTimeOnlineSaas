@@ -1,5 +1,10 @@
 @use "../utils/variables";
 
+* {
+    scrollbar-color: rgba(variables.$primary, 0.5) variables.$light-500;
+    scrollbar-width: thin;
+}
+
 ::-webkit-scrollbar {
     width: 5px;
     height: 5px;
@@ -9,10 +14,10 @@
     background: variables.$light-500;
 }
 ::-webkit-scrollbar-thumb {
-    background: variables.$gray-200;
+    background: rgba(variables.$primary, 0.5);
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: variables.$gray-200;
+    background: rgba(variables.$primary, 0.75);
 }
 .swal2-header{
     .swal2-title{

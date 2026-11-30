@@ -60,7 +60,8 @@
 
     #dashboard-widget-grid,
     #dashboard-widget-grid-secondary,
-    #dashboard-widget-grid-tertiary {
+    #dashboard-widget-grid-tertiary,
+    #dashboard-employee-overtime {
         display: grid;
         grid-template-columns: repeat(12, minmax(0, 1fr));
         align-items: start;
@@ -74,7 +75,8 @@
 
     #dashboard-widget-grid > *,
     #dashboard-widget-grid-secondary > *,
-    #dashboard-widget-grid-tertiary > * {
+    #dashboard-widget-grid-tertiary > *,
+    #dashboard-employee-overtime > * {
         width: auto;
         max-width: 100%;
         min-width: 0;
@@ -613,10 +615,35 @@
         transform: translateY(4px);
     }
 
-    .leave-conflict-chart-viewport {
+    .dashboard-chart-scroll {
         max-width: 100%;
         overflow-x: auto;
         scrollbar-width: thin;
+        scrollbar-color: rgba(242, 101, 34, 0.5) #F4F6FA;
+    }
+
+    .dashboard-chart-scroll::-webkit-scrollbar {
+        width: 5px;
+        height: 5px;
+        border-radius: 50px;
+    }
+
+    .dashboard-chart-scroll::-webkit-scrollbar-track {
+        background: #F4F6FA;
+        border-radius: 50px;
+    }
+
+    .dashboard-chart-scroll::-webkit-scrollbar-thumb {
+        background: rgba(242, 101, 34, 0.5);
+        border-radius: 50px;
+    }
+
+    .dashboard-chart-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(242, 101, 34, 0.75);
+    }
+
+    .employee-overtime-chart-viewport {
+        min-width: 0;
     }
 
     .leave-conflict-date-range {
@@ -1634,7 +1661,7 @@
                             <span class="leave-conflict-legend-item"><i class="leave-conflict-legend-swatch is-conflict"></i>Overlapping leave</span>
                             <span class="text-muted" data-leave-conflict-count>{{ $leaveConflictTimeline['conflict_date_count'] }} conflict dates</span>
                         </div>
-                        <div class="leave-conflict-chart-viewport" data-leave-conflict-chart>
+                        <div class="dashboard-chart-scroll leave-conflict-chart-viewport" data-leave-conflict-chart>
                             <div class="leave-conflict-timeline" data-leave-conflict-timeline
                                 style="grid-template-columns: 220px repeat({{ count($leaveConflictTimeline['days']) }}, minmax(24px, 1fr)); min-width: {{ 220 + 24 * count($leaveConflictTimeline['days']) }}px;">
                                 <div class="leave-conflict-heading">Person / leave type</div>
@@ -1676,6 +1703,125 @@
             </div>
             <!-- /Leave Conflicts -->
 
+        </div>
+
+        <div class="row" id="dashboard-employee-overtime"
+            data-dashboard-layout-user="{{ $currentUserId }}">
+            <div class="d-flex" data-dashboard-static-widget="employee-overtime"
+                data-dashboard-widget-label="Employee Overtime" data-dashboard-widget-width="12"
+                data-dashboard-layout-user="{{ $currentUserId }}" style="grid-column: span 12;">
+                <div class="card flex-fill" data-overtime-widget aria-busy="false">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <h5 class="mb-2">Employee Overtime</h5>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div id="employee-overtime-range-form" class="d-flex align-items-center gap-2"
+                                data-chart-url="{{ url('dashboard/overtime/chart') }}"
+                                data-details-url="{{ url('dashboard/overtime/details') }}"
+                                data-csrf-token="{{ csrf_token() }}">
+                                <label for="employee-overtime-date-range" class="visually-hidden">Employee overtime date range</label>
+                                <span class="input-icon position-relative">
+                                    <span class="input-icon-addon"><i class="ti ti-calendar"></i></span>
+                                    <input id="employee-overtime-date-range" type="text"
+                                        class="form-control leave-conflict-date-range" readonly
+                                        value="{{ \Illuminate\Support\Carbon::parse($employeeOvertimeChart['start_date'])->format('d/m/Y') }} to {{ \Illuminate\Support\Carbon::parse($employeeOvertimeChart['end_date'])->format('d/m/Y') }}"
+                                        data-start-date="{{ $employeeOvertimeChart['start_date'] }}"
+                                        data-end-date="{{ $employeeOvertimeChart['end_date'] }}">
+                                </span>
+                                <input type="hidden" data-overtime-start value="{{ $employeeOvertimeChart['start_date'] }}">
+                                <input type="hidden" data-overtime-end value="{{ $employeeOvertimeChart['end_date'] }}">
+                            </div>
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-overtime-widget-width-select aria-label="Employee Overtime card width">
+                                    <option value="12" selected>1/1</option>
+                                    <option value="6">1/2</option>
+                                    <option value="4">1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-overtime-widget-custom-width min="1" max="12" step="1" value="12" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <span class="text-muted fs-12 d-block mb-2" data-overtime-chart-period>{{ $employeeOvertimeChart['period'] }}</span>
+                        <p class="text-muted fs-12 mb-2">Click an employee's bar to view their overtime attendance details.</p>
+                        <p class="text-muted fs-12 d-none" data-overtime-chart-scroll-hint>
+                            Scroll horizontally to view the remaining employees.
+                        </p>
+                        <div class="dashboard-chart-scroll employee-overtime-chart-viewport" data-overtime-chart-viewport>
+                            <div id="employee-overtime-chart" style="min-height: 350px;"
+                                data-details-url="{{ url('dashboard/overtime/details') }}"
+                                data-csrf-token="{{ csrf_token() }}"
+                                aria-label="Employee overtime hours for {{ $employeeOvertimeChart['period'] }}"></div>
+                        </div>
+                        <div class="small text-danger d-none mt-2" data-overtime-chart-error role="status"
+                            aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="employee-overtime-details-modal" tabindex="-1"
+            aria-labelledby="employee-overtime-details-title" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="employee-overtime-details-title">Employee Overtime Details</h5>
+                            <div class="small text-muted" data-overtime-details-period></div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-danger d-none" data-overtime-details-error role="status"></div>
+                        <div class="text-muted mb-2" data-overtime-details-loading>Loading overtime details...</div>
+                        <div class="gridjs-head mb-3">
+                            <div class="gridjs-length">
+                                <label class="d-flex align-items-center gap-2 mb-0">
+                                    <span>Row Per Page</span>
+                                    <select class="gridjs-select gridjs-page-limit-select"
+                                        data-overtime-details-per-page aria-label="Overtime records per page">
+                                        <option value="10" selected>10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Shift</th>
+                                        <th>Shift time</th>
+                                        <th>Punch in</th>
+                                        <th>Punch out</th>
+                                        <th>Work time</th>
+                                        <th>Row OT</th>
+                                        <th>Recorded OT</th>
+                                        <th>Approved OT</th>
+                                        <th>Status</th>
+                                        <th>Remarks</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-overtime-details-rows></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="gridjs-footer d-none" data-overtime-details-pagination>
+                        <div class="gridjs-pagination">
+                            <div class="gridjs-summary" data-overtime-details-pagination-summary></div>
+                            <div class="gridjs-pages" aria-label="Overtime records pagination"
+                                data-overtime-details-pagination-links></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="row" id="dashboard-widget-grid-tertiary"
@@ -4454,6 +4600,623 @@
                 });
             });
         </script>
+    @endpush
+
+    @push('scripts')
+            <script>
+                document.addEventListener('DOMContentLoaded', function () {
+                    var chartElement = document.getElementById('employee-overtime-chart');
+                    if (!chartElement) {
+                        return;
+                    }
+
+                    var rangeForm = document.getElementById('employee-overtime-range-form');
+                    var rangeInput = document.getElementById('employee-overtime-date-range');
+                    var startInput = rangeForm.querySelector('[data-overtime-start]');
+                    var endInput = rangeForm.querySelector('[data-overtime-end]');
+                    var chartPeriod = document.querySelector('[data-overtime-chart-period]');
+                    var chartViewport = chartElement.closest('[data-overtime-chart-viewport]');
+                    var scrollHint = document.querySelector('[data-overtime-chart-scroll-hint]');
+                    var widget = chartElement.closest('[data-overtime-widget]');
+                    var chartError = document.querySelector('[data-overtime-chart-error]');
+                    if (typeof window.ApexCharts !== 'function') {
+                        chartError.classList.remove('d-none');
+                        chartError.textContent = 'The overtime chart could not be loaded.';
+                        return;
+                    }
+                    if (typeof window.flatpickr !== 'function') {
+                        chartError.classList.remove('d-none');
+                        chartError.textContent = 'The overtime date range picker could not be loaded.';
+                        return;
+                    }
+
+                    var chartData = @json($employeeOvertimeChart);
+                    if (!chartData || !Array.isArray(chartData.employees)) {
+                        chartError.classList.remove('d-none');
+                        chartError.textContent = 'The overtime chart data is invalid.';
+                        return;
+                    }
+                    var employees = chartData.employees;
+                    var confirmedStart = startInput.value;
+                    var confirmedEnd = endInput.value;
+                    var activeChartRequest = null;
+                    var activeDetailsRequest = null;
+                    var modalElement = document.getElementById('employee-overtime-details-modal');
+                    var modalTitle = document.getElementById('employee-overtime-details-title');
+                    var modalPeriod = modalElement.querySelector('[data-overtime-details-period]');
+                    var modalError = modalElement.querySelector('[data-overtime-details-error]');
+                    var modalLoading = modalElement.querySelector('[data-overtime-details-loading]');
+                    var modalRows = modalElement.querySelector('[data-overtime-details-rows]');
+                    var modalPerPage = modalElement.querySelector('[data-overtime-details-per-page]');
+                    var modalPagination = modalElement.querySelector('[data-overtime-details-pagination]');
+                    var modalPaginationSummary = modalElement.querySelector('[data-overtime-details-pagination-summary]');
+                    var modalPaginationLinks = modalElement.querySelector('[data-overtime-details-pagination-links]');
+                    var activeDetailsEmployee = null;
+                    var modal = typeof window.bootstrap?.Modal === 'function'
+                        ? window.bootstrap.Modal.getOrCreateInstance(modalElement)
+                        : null;
+
+                    var chartWidth = function (employeeCount) {
+                        return employeeCount > 10 ? employeeCount * 120 : '100%';
+                    };
+                    var syncChartWidth = function (employeeCount) {
+                        var width = chartWidth(employeeCount);
+                        chartElement.style.width = typeof width === 'number' ? width + 'px' : width;
+                        if (employeeCount > 10) {
+                        chartViewport.tabIndex = 0;
+                        chartViewport.setAttribute('aria-label', 'Scrollable employee overtime chart');
+                            scrollHint.classList.remove('d-none');
+                        } else {
+                            chartViewport.removeAttribute('tabindex');
+                            chartViewport.removeAttribute('aria-label');
+                            scrollHint.classList.add('d-none');
+                        }
+                        return width;
+                    };
+                    var initialChartWidth = syncChartWidth(employees.length);
+
+                    var parseLocalDate = function (value) {
+                        var parts = value.split('-').map(Number);
+                        return new Date(parts[0], parts[1] - 1, parts[2]);
+                    };
+
+                    var formatDuration = function (minutes) {
+                        var hours = Math.floor(minutes / 60);
+                        var remainingMinutes = minutes % 60;
+                        return hours + 'h ' + String(remainingMinutes).padStart(2, '0') + 'm';
+                    };
+
+                    var formatDate = function (value) {
+                        var date = new Date(value + 'T00:00:00');
+                        return Number.isNaN(date.getTime())
+                            ? value
+                            : date.toLocaleDateString(undefined, {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric'
+                            });
+                    };
+
+                    var appendCell = function (row, value) {
+                        var cell = document.createElement('td');
+                        cell.textContent = value === null || value === undefined || value === ''
+                            ? '—'
+                            : String(value);
+                        row.appendChild(cell);
+                    };
+
+                    var renderDetailsPagination = function (pagination) {
+                        var firstItem = pagination.total === 0
+                            ? 0
+                            : (pagination.current_page - 1) * pagination.per_page + 1;
+                        var lastItem = Math.min(pagination.current_page * pagination.per_page, pagination.total);
+                        modalPaginationSummary.textContent = pagination.total === 0
+                            ? 'No records to show'
+                            : 'Showing ' + firstItem + '-' + lastItem + ' of ' + pagination.total + ' entries';
+                        modalPaginationLinks.replaceChildren();
+
+                        var addPage = function (label, page, className, ariaLabel, title) {
+                            var button = document.createElement('button');
+                            button.type = 'button';
+                            button.textContent = label;
+                            if (className) {
+                                button.className = className;
+                            }
+                            if (ariaLabel) {
+                                button.setAttribute('aria-label', ariaLabel);
+                            }
+                            if (title) {
+                                button.title = title;
+                            }
+                            if (className === 'gridjs-currentPage') {
+                                button.setAttribute('aria-current', 'page');
+                            }
+                            if (page !== null) {
+                                button.dataset.overtimeDetailsPage = String(page);
+                            } else {
+                                button.disabled = true;
+                            }
+                            modalPaginationLinks.appendChild(button);
+                        };
+
+                        var addPageNumber = function (page) {
+                            addPage(
+                                String(page),
+                                page === pagination.current_page ? null : page,
+                                page === pagination.current_page ? 'gridjs-currentPage' : '',
+                                'Page ' + page,
+                            );
+                        };
+
+                        var addSpread = function () {
+                            var spread = document.createElement('button');
+                            spread.type = 'button';
+                            spread.className = 'gridjs-spread';
+                            spread.textContent = '...';
+                            spread.disabled = true;
+                            spread.setAttribute('aria-hidden', 'true');
+                            modalPaginationLinks.appendChild(spread);
+                        };
+
+                        addPage(
+                            '',
+                            pagination.current_page > 1 ? pagination.current_page - 1 : null,
+                            '',
+                            'Previous page',
+                            'Previous',
+                        );
+                        if (pagination.last_page <= 7) {
+                            for (var page = 1; page <= pagination.last_page; page++) {
+                                addPageNumber(page);
+                            }
+                        } else if (pagination.current_page < 4) {
+                            for (var page = 1; page <= 4; page++) {
+                                addPageNumber(page);
+                            }
+                            addSpread();
+                            addPageNumber(pagination.last_page);
+                        } else if (pagination.current_page > pagination.last_page - 3) {
+                            addPageNumber(1);
+                            addSpread();
+                            for (var page = pagination.last_page - 3; page <= pagination.last_page; page++) {
+                                addPageNumber(page);
+                            }
+                        } else {
+                            addPageNumber(1);
+                            addSpread();
+                            for (
+                                var page = pagination.current_page - 1;
+                                page <= pagination.current_page + 1;
+                                page++
+                            ) {
+                                addPageNumber(page);
+                            }
+                            addSpread();
+                            addPageNumber(pagination.last_page);
+                        }
+                        addPage(
+                            '',
+                            pagination.current_page < pagination.last_page ? pagination.current_page + 1 : null,
+                            '',
+                            'Next page',
+                            'Next',
+                        );
+                    };
+
+                    var loadEmployeeDetails = function (employee, page, perPage) {
+                        if (!modal) {
+                            chartError.classList.remove('d-none');
+                            chartError.textContent = 'The overtime details dialog could not be opened.';
+                            return;
+                        }
+
+                        if (activeDetailsRequest) {
+                            activeDetailsRequest.abort();
+                        }
+                        var requestController = new AbortController();
+                        activeDetailsRequest = requestController;
+                        activeDetailsEmployee = employee;
+                        modalTitle.textContent = employee.employee + ' — Overtime Details';
+                        modalPeriod.textContent = chartData.period;
+                        modalError.classList.add('d-none');
+                        modalError.textContent = '';
+                        modalLoading.classList.remove('d-none');
+                        modalPagination.classList.add('d-none');
+                        modalRows.replaceChildren();
+                        modal.show();
+
+                        fetch(rangeForm.dataset.detailsUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                                'X-CSRF-TOKEN': rangeForm.dataset.csrfToken
+                            },
+                            body: new URLSearchParams({
+                                user_id: employee.user_id,
+                                overtime_start: chartData.start_date,
+                                overtime_end: chartData.end_date,
+                                page: page,
+                                per_page: perPage
+                            }),
+                            signal: requestController.signal
+                        })
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok) {
+                                        throw new Error(data.message || 'Unable to load overtime details.');
+                                    }
+                                    return data;
+                                });
+                            })
+                            .then(function (data) {
+                                if (
+                                    data.employee !== employee.employee
+                                    || data.period !== chartData.period
+                                    || data.start_date !== chartData.start_date
+                                    || data.end_date !== chartData.end_date
+                                    || !Array.isArray(data.records)
+                                    || !data.pagination
+                                    || !Number.isInteger(data.pagination.current_page)
+                                    || !Number.isInteger(data.pagination.last_page)
+                                    || !Number.isInteger(data.pagination.per_page)
+                                    || !Number.isInteger(data.pagination.total)
+                                    || data.pagination.current_page < 1
+                                    || data.pagination.current_page > data.pagination.last_page
+                                    || data.pagination.per_page !== perPage
+                                    || data.records.length > data.pagination.per_page
+                                ) {
+                                    throw new Error('The overtime details response is invalid.');
+                                }
+
+                                modalPeriod.textContent = data.period;
+                                if (data.records.length === 0) {
+                                    var emptyRow = document.createElement('tr');
+                                    var emptyCell = document.createElement('td');
+                                    emptyCell.colSpan = 11;
+                                    emptyCell.className = 'text-center text-muted';
+                                    emptyCell.textContent = 'No overtime records for this employee in this period.';
+                                    emptyRow.appendChild(emptyCell);
+                                    modalRows.appendChild(emptyRow);
+                                } else {
+                                    data.records.forEach(function (record) {
+                                        var row = document.createElement('tr');
+                                        appendCell(row, formatDate(record.date));
+                                        appendCell(row, record.shift);
+                                        appendCell(row, [record.shift_in, record.shift_out].filter(Boolean).join(' – '));
+                                        appendCell(row, record.in_time);
+                                        appendCell(row, record.out_time);
+                                        appendCell(row, formatDuration(record.work_minutes));
+                                        appendCell(row, formatDuration(record.row_overtime_minutes));
+                                        appendCell(row, formatDuration(record.total_overtime_minutes));
+                                        appendCell(row, formatDuration(record.approved_overtime_minutes));
+                                        appendCell(row, record.status);
+                                        appendCell(row, record.remarks);
+                                        modalRows.appendChild(row);
+                                    });
+                                }
+                                modalPerPage.value = String(data.pagination.per_page);
+                                renderDetailsPagination(data.pagination);
+                                modalPagination.classList.remove('d-none');
+                            })
+                            .catch(function (error) {
+                                if (error.name === 'AbortError' || activeDetailsRequest !== requestController) {
+                                    return;
+                                }
+                                modalError.classList.remove('d-none');
+                                modalError.textContent = error.message || 'Unable to load overtime details.';
+                            })
+                            .finally(function () {
+                                if (activeDetailsRequest === requestController) {
+                                    activeDetailsRequest = null;
+                                    modalLoading.classList.add('d-none');
+                                }
+                            });
+                    };
+
+                    modalPerPage.addEventListener('change', function () {
+                        if (activeDetailsEmployee) {
+                            loadEmployeeDetails(activeDetailsEmployee, 1, Number(modalPerPage.value));
+                        }
+                    });
+                    modalPaginationLinks.addEventListener('click', function (event) {
+                        var pageButton = event.target.closest('[data-overtime-details-page]');
+                        if (pageButton && activeDetailsEmployee) {
+                            loadEmployeeDetails(
+                                activeDetailsEmployee,
+                                Number(pageButton.dataset.overtimeDetailsPage),
+                                Number(modalPerPage.value),
+                            );
+                        }
+                    });
+
+                    var seriesForEmployees = function (employeeRows) {
+                        return [
+                            {
+                                name: 'Recorded overtime',
+                                data: employeeRows.map(function (employee) {
+                                    return employee.total_minutes / 60;
+                                })
+                            },
+                            {
+                                name: 'Approved overtime',
+                                data: employeeRows.map(function (employee) {
+                                    return employee.approved_minutes / 60;
+                                })
+                            }
+                        ];
+                    };
+
+                    var loadRange = function (dates, picker) {
+                        if (dates.length === 0) {
+                            return;
+                        }
+
+                        var startValue = picker.formatDate(dates[0], 'Y-m-d');
+                        var endValue = picker.formatDate(dates[1] || dates[0], 'Y-m-d');
+                        if (activeChartRequest) {
+                            activeChartRequest.abort();
+                        }
+                        if (activeDetailsRequest) {
+                            activeDetailsRequest.abort();
+                        }
+
+                        var requestController = new AbortController();
+                        activeChartRequest = requestController;
+                        widget.setAttribute('aria-busy', 'true');
+                        chartError.classList.add('d-none');
+                        chartError.textContent = '';
+
+                        fetch(rangeForm.dataset.chartUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                                'X-CSRF-TOKEN': rangeForm.dataset.csrfToken
+                            },
+                            body: new URLSearchParams({
+                                overtime_start: startValue,
+                                overtime_end: endValue
+                            }),
+                            signal: requestController.signal
+                        })
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok) {
+                                        throw new Error(data.message || 'Unable to load overtime chart data.');
+                                    }
+                                    return data;
+                                });
+                            })
+                            .then(function (data) {
+                                if (activeChartRequest !== requestController) {
+                                    return;
+                                }
+                                if (
+                                    data.start_date !== startValue
+                                    || data.end_date !== endValue
+                                    || typeof data.period !== 'string'
+                                    || !Array.isArray(data.employees)
+                                ) {
+                                    throw new Error('The overtime chart response does not match the selected dates.');
+                                }
+
+                                chartData = data;
+                                employees = data.employees;
+                                var width = syncChartWidth(employees.length);
+                                chartPeriod.textContent = data.period;
+                                startInput.value = startValue;
+                                endInput.value = endValue;
+                                confirmedStart = startValue;
+                                confirmedEnd = endValue;
+                                rangeInput.dataset.startDate = startValue;
+                                rangeInput.dataset.endDate = endValue;
+                                chartViewport.scrollLeft = 0;
+
+                                return chart.updateOptions({
+                                    chart: { width: width },
+                                    series: seriesForEmployees(employees),
+                                    xaxis: {
+                                        categories: employees.map(function (employee) {
+                                            return employee.employee;
+                                        }),
+                                        labels: { rotate: -45 }
+                                    },
+                                    noData: { text: 'No overtime recorded for this date range.' }
+                                });
+                            })
+                            .catch(function (error) {
+                                if (error.name === 'AbortError' || activeChartRequest !== requestController) {
+                                    return;
+                                }
+                                picker.setDate([
+                                    parseLocalDate(confirmedStart),
+                                    parseLocalDate(confirmedEnd)
+                                ], false);
+                                startInput.value = confirmedStart;
+                                endInput.value = confirmedEnd;
+                                chartError.classList.remove('d-none');
+                                chartError.textContent = error.message || 'Unable to load overtime chart data.';
+                            })
+                            .finally(function () {
+                                if (activeChartRequest === requestController) {
+                                    activeChartRequest = null;
+                                    widget.setAttribute('aria-busy', 'false');
+                                }
+                            });
+                    };
+
+                    var widthWidget = chartElement.closest('[data-dashboard-static-widget="employee-overtime"]');
+                    var widthSelect = widthWidget.querySelector('[data-overtime-widget-width-select]');
+                    var customWidthInput = widthWidget.querySelector('[data-overtime-widget-custom-width]');
+                    var widthSelectContainer = widthWidget.querySelector('.dashboard-widget-width-select-container');
+                    var widthStorageKey = 'dashboard-employee-overtime-width:' + widthWidget.dataset.dashboardLayoutUser;
+                    var applyWidth = function (selection, customColumns, save) {
+                        var isCustom = selection === 'custom';
+                        var width = isCustom ? String(customColumns || '12') : String(selection);
+                        var numericWidth = Number(width);
+                        if (
+                            (isCustom && (!/^\d+$/.test(width) || numericWidth < 1 || numericWidth > 12))
+                            || (!isCustom && ['4', '6', '12', 'auto'].indexOf(width) === -1)
+                        ) {
+                            isCustom = false;
+                            width = '12';
+                        }
+
+                        widthWidget.style.gridColumn = 'span ' + (width === 'auto' ? 12 : Number(width));
+                        widthWidget.dataset.dashboardWidgetWidth = width;
+                        widthWidget.dataset.dashboardWidgetWidthMode = isCustom ? 'custom' : 'preset';
+                        widthSelect.value = isCustom ? 'custom' : width;
+                        if (widthSelect.tomselect) {
+                            widthSelect.tomselect.setValue(widthSelect.value, true);
+                        }
+                        customWidthInput.value = isCustom ? width : customWidthInput.value;
+                        customWidthInput.hidden = !isCustom;
+                        customWidthInput.style.display = isCustom ? 'block' : 'none';
+                        widthSelectContainer.classList.toggle('is-custom-width', isCustom);
+                        widthSelectContainer.style.display = isCustom ? 'grid' : 'flex';
+                        widthSelectContainer.style.width = isCustom ? '184px' : '82px';
+                        widthSelectContainer.style.flexBasis = isCustom ? '184px' : '82px';
+                        widthSelectContainer.style.gridTemplateColumns = isCustom ? '96px 80px' : '';
+
+                        var selectWrapper = widthSelectContainer.querySelector('.ts-wrapper');
+                        if (selectWrapper) {
+                            var selectWidth = isCustom ? '96px' : '82px';
+                            selectWrapper.style.setProperty('width', selectWidth, 'important');
+                            selectWrapper.style.setProperty('min-width', isCustom ? '0' : selectWidth);
+                            selectWrapper.style.setProperty('max-width', selectWidth);
+                        }
+                        if (save) {
+                            localStorage.setItem(widthStorageKey, isCustom ? 'custom:' + width : width);
+                        }
+                    };
+
+                    var savedWidth = localStorage.getItem(widthStorageKey);
+                    if (savedWidth && savedWidth.indexOf('custom:') === 0) {
+                        applyWidth('custom', savedWidth.substring(7), false);
+                    } else {
+                        applyWidth(savedWidth || '12', '', false);
+                    }
+
+                    var handleWidthChange = function () {
+                        var selection = widthSelect.value;
+                        if (
+                            selection === 'custom'
+                            && widthWidget.dataset.dashboardWidgetWidthMode !== 'custom'
+                        ) {
+                            customWidthInput.value = widthWidget.dataset.dashboardWidgetWidth === 'auto'
+                                ? '3'
+                                : widthWidget.dataset.dashboardWidgetWidth;
+                        }
+                        if (selection === 'custom' && !customWidthInput.checkValidity()) {
+                            customWidthInput.reportValidity();
+                            return;
+                        }
+                        applyWidth(
+                            selection,
+                            selection === 'custom' ? customWidthInput.value : '',
+                            true
+                        );
+                    };
+                    if (widthSelect.tomselect && typeof widthSelect.tomselect.on === 'function') {
+                        widthSelect.tomselect.on('change', handleWidthChange);
+                    } else {
+                        widthSelect.addEventListener('change', handleWidthChange);
+                    }
+                    customWidthInput.addEventListener('input', function () {
+                        if (customWidthInput.checkValidity()) {
+                            applyWidth('custom', customWidthInput.value, true);
+                        }
+                    });
+                    customWidthInput.addEventListener('change', function () {
+                        if (!customWidthInput.checkValidity()) {
+                            customWidthInput.reportValidity();
+                        }
+                    });
+
+                    var chart = new window.ApexCharts(chartElement, {
+                        chart: {
+                            width: initialChartWidth,
+                            height: 350,
+                            type: 'bar',
+                            toolbar: { show: false },
+                            events: {
+                                dataPointSelection: function (event, chartContext, config) {
+                                    var employee = employees[config.dataPointIndex];
+                                    if (employee) {
+                                        loadEmployeeDetails(employee, 1, Number(modalPerPage.value));
+                                    }
+                                }
+                            }
+                        },
+                        plotOptions: {
+                            bar: {
+                                horizontal: false,
+                                columnWidth: '55%',
+                                endingShape: 'rounded'
+                            }
+                        },
+                        colors: ['#F26522', '#4361ee'],
+                        dataLabels: { enabled: false },
+                        stroke: {
+                            show: true,
+                            width: 2,
+                            colors: ['transparent']
+                        },
+                        series: seriesForEmployees(employees),
+                        xaxis: {
+                            categories: employees.map(function (employee) {
+                                return employee.employee;
+                            }),
+                            labels: { rotate: -45 }
+                        },
+                        yaxis: {
+                            min: 0,
+                            title: { text: 'Overtime (hours)' },
+                            labels: {
+                                formatter: function (value) {
+                                    return Number(value).toFixed(1);
+                                }
+                            }
+                        },
+                        fill: { opacity: 1 },
+                        tooltip: {
+                            y: {
+                                formatter: function (value) {
+                                    return Number(value).toFixed(2) + ' hours';
+                                }
+                            }
+                        },
+                        noData: {
+                            text: 'No overtime recorded this month.'
+                        }
+                    });
+                    chart.render().catch(function (error) {
+                        chartError.classList.remove('d-none');
+                        chartError.textContent = error.message || 'The overtime chart could not be rendered.';
+                    });
+
+                    var rangeInput = document.getElementById('employee-overtime-date-range');
+                    window.flatpickr(rangeInput, {
+                        mode: 'range',
+                        dateFormat: 'd/m/Y',
+                        defaultDate: [
+                            parseLocalDate(rangeInput.dataset.startDate),
+                            parseLocalDate(rangeInput.dataset.endDate)
+                        ],
+                        onChange: function (dates, dateString, picker) {
+                            if (dates.length === 2) {
+                                loadRange(dates, picker);
+                            }
+                        },
+                        onClose: function (dates, dateString, picker) {
+                            if (dates.length === 1) {
+                                loadRange(dates, picker);
+                            }
+                        }
+                    });
+                });
+            </script>
     @endpush
 
 @endsection
