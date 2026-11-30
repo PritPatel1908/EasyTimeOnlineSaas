@@ -3895,7 +3895,7 @@
                         const distance = (cardCenter - viewportCenter) / Math.max(viewportCenter + (card.offsetWidth / 2), 1);
                         const edgeDistance = Math.min(Math.abs(distance), 1);
                         const rotation = Math.max(-16, Math.min(16, distance * -24));
-                        const curveY = -Math.pow(edgeDistance, 1.8) * 34;
+                        const curveY = 30 - Math.pow(edgeDistance, 1.8) * 80;
                         const face = card.querySelector('.card');
                         card.style.setProperty('--curve-y', `${curveY.toFixed(2)}px`);
                         if (face) {
