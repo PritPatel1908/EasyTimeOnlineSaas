@@ -97,6 +97,164 @@
         flex-direction: column;
     }
 
+    .attendance-hours-layout {
+        display: grid;
+        grid-template-columns: minmax(250px, .8fr) minmax(0, 2fr);
+        grid-template-rows: auto auto;
+        gap: 18px;
+    }
+
+    .attendance-hours-attendance {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        grid-row: 1 / span 2;
+        padding: 18px;
+        border: 1px solid #ff5b1d;
+        border-radius: 4px;
+        background: linear-gradient(145deg, #fffaf7, #fff);
+        text-align: center;
+    }
+
+    .attendance-hours-ring {
+        display: grid;
+        width: 124px;
+        height: 124px;
+        margin: 14px 0 12px;
+        place-items: center;
+        border-radius: 50%;
+        background: conic-gradient(#03c95a var(--attendance-progress), #edf1f5 0);
+    }
+
+    .attendance-hours-ring-content {
+        display: flex;
+        width: 116px;
+        height: 116px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: #fff;
+    }
+
+    .attendance-hours-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+        min-width: 0;
+    }
+
+    .attendance-hours-metric {
+        min-width: 0;
+        min-height: 166px;
+        padding: 16px 18px;
+        border: 1px solid #e7eaf0;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: 0 1px 1px rgba(16, 24, 40, .04);
+    }
+
+    .attendance-hours-metric-value {
+        margin: 6px 0 8px;
+        font-size: 22px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .attendance-hours-metric-note {
+        border-top: 1px solid #edf0f3;
+        padding-top: 10px;
+    }
+
+    .attendance-hours-breakdown {
+        min-width: 0;
+        padding: 16px 18px;
+        border: 1px solid #e7eaf0;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: 0 1px 1px rgba(16, 24, 40, .04);
+    }
+
+    .attendance-hours-breakdown-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+    }
+
+    .attendance-hours-breakdown-metric {
+        min-width: 0;
+    }
+
+    .attendance-hours-timeline-scroll {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    .attendance-hours-timeline-bar,
+    .attendance-hours-timeline-labels {
+        min-width: 600px;
+    }
+
+    .attendance-hours-timeline-bar {
+        position: relative;
+        height: 30px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: #f3f5f7;
+    }
+
+    .attendance-hours-timeline-segment {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        min-width: 1px;
+        border-radius: 5px;
+        box-shadow: inset -4px 0 #fff;
+    }
+
+    .attendance-hours-timeline-segment.is-productive {
+        background: #03c95a;
+    }
+
+    .attendance-hours-timeline-segment.is-break {
+        background: #ffc107;
+    }
+
+    .attendance-hours-timeline-segment.is-overtime {
+        background: #1b84ff;
+    }
+
+    .attendance-hours-timeline-labels {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 12px;
+        color: #6b7280;
+        font-size: 10px;
+    }
+
+    @media (max-width: 991.98px) {
+        .attendance-hours-layout {
+            grid-template-columns: 1fr;
+        }
+
+        .attendance-hours-attendance {
+            grid-row: auto;
+        }
+
+        .attendance-hours-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .attendance-hours-breakdown-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
     .dashboard-widget-width-select-container {
         display: flex;
         align-items: center;
@@ -1158,6 +1316,113 @@
 
         <div class="row" id="dashboard-widget-grid-secondary"
             data-dashboard-layout-user="{{ $currentUserId }}">
+
+            <!-- Attendance and Working Hours -->
+            <div class="d-flex" data-dashboard-static-widget="attendance-hours"
+                data-dashboard-widget-label="Attendance and Working Hours"
+                data-dashboard-widget-width="12">
+                <div class="card flex-fill">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap gap-2 dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Attendance and Working Hours section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Attendance and Working Hours position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <h5 class="mb-2">Attendance &amp; Working Hours</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="attendance-hours-layout">
+                            <section class="attendance-hours-attendance"
+                                aria-label="Today's attendance hours for {{ $currentUserName }}">
+                                <h6 class="fw-medium text-gray-5 mb-1">Attendance</h6>
+                                <h4 class="mb-0">{{ now()->format('h:i A, d M Y') }}</h4>
+                                <div class="attendance-hours-ring"
+                                    style="--attendance-progress: {{ number_format($currentUserAttendanceProgress, 2, '.', '') }}%">
+                                    <div class="attendance-hours-ring-content">
+                                        <span class="fs-13 text-gray-5">Total Hours</span>
+                                        <strong class="fs-20">{{ $currentUserAttendanceDaySummary['total_working'] }}</strong>
+                                        <span class="fs-12 text-gray-5">worked today</span>
+                                    </div>
+                                </div>
+                                <span class="badge badge-dark badge-md mb-3">
+                                    {{ $currentUserName }}
+                                </span>
+                                <a href="{{ url('attendance-report') }}" class="btn btn-primary w-100">View Attendance</a>
+                            </section>
+                            <section class="attendance-hours-metrics" aria-label="Your working hours">
+                                @foreach ([
+                                    ['label' => 'Total Hours Today', 'value' => $attendanceHoursSummary['today'], 'icon' => 'ti-clock-stop', 'color' => 'bg-primary', 'note' => 'Your hours today'],
+                                    ['label' => 'Total Hours Week', 'value' => $attendanceHoursSummary['week'], 'icon' => 'ti-clock-up', 'color' => 'bg-dark', 'note' => 'Your hours this week'],
+                                    ['label' => 'Total Hours Month', 'value' => $attendanceHoursSummary['month'], 'icon' => 'ti-calendar-up', 'color' => 'bg-info', 'note' => 'Your hours this month'],
+                                    ['label' => 'Overtime This Month', 'value' => $attendanceHoursSummary['overtime'], 'icon' => 'ti-calendar-star', 'color' => 'bg-pink', 'note' => 'Your recorded overtime'],
+                                ] as $metric)
+                                    <div class="attendance-hours-metric">
+                                        <span class="avatar avatar-sm {{ $metric['color'] }} mb-2">
+                                            <i class="ti {{ $metric['icon'] }}"></i>
+                                        </span>
+                                        <div class="attendance-hours-metric-value">{{ $metric['value'] }}</div>
+                                        <p class="fw-medium text-truncate mb-2">{{ $metric['label'] }}</p>
+                                        <div class="attendance-hours-metric-note">
+                                            <p class="d-flex align-items-center fs-13 mb-0">
+                                                <span class="avatar avatar-xs rounded-circle bg-success flex-shrink-0 me-2">
+                                                    <i class="ti ti-check fs-12"></i>
+                                                </span>
+                                                <span class="text-truncate">{{ $metric['note'] }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </section>
+                            <section class="attendance-hours-breakdown" aria-label="Today's work-hours breakdown">
+                                <div class="attendance-hours-breakdown-metrics">
+                                    @foreach ([
+                                        ['label' => 'Total Working hours', 'value' => $attendanceDaySummary['total_working'], 'color' => 'text-gray-5'],
+                                        ['label' => 'Productive Hours', 'value' => $attendanceDaySummary['productive'], 'color' => 'text-success'],
+                                        ['label' => 'Break hours', 'value' => $attendanceDaySummary['break'], 'color' => 'text-warning'],
+                                        ['label' => 'Overtime', 'value' => $attendanceDaySummary['overtime'], 'color' => 'text-info'],
+                                    ] as $metric)
+                                        <div class="attendance-hours-breakdown-metric">
+                                            <p class="d-flex align-items-center mb-1">
+                                                <i class="ti ti-point-filled {{ $metric['color'] }} me-1"></i>
+                                                {{ $metric['label'] }}
+                                            </p>
+                                            <h3 class="mb-0">{{ $metric['value'] }}</h3>
+                                        </div>
+                                    @endforeach
+                                </div>
+                                @if ($attendanceDaySummary['has_schedule'])
+                                    <div class="attendance-hours-timeline-scroll">
+                                        <div class="attendance-hours-timeline-bar" role="img"
+                                            aria-label="Today's work timeline, {{ $attendanceDaySummary['ticks'][0] }} to {{ $attendanceDaySummary['ticks'][count($attendanceDaySummary['ticks']) - 1] }}">
+                                            @foreach ($attendanceDaySummary['segments'] as $segment)
+                                                <span
+                                                    class="attendance-hours-timeline-segment is-{{ $segment['type'] }}"
+                                                    style="left: {{ number_format($segment['left'], 4, '.', '') }}%; width: {{ number_format($segment['width'], 4, '.', '') }}%"
+                                                    title="{{ ucfirst($segment['type']) }}: {{ $segment['start'] }}–{{ $segment['end'] }}"></span>
+                                            @endforeach
+                                        </div>
+                                        <div class="attendance-hours-timeline-labels">
+                                            @foreach ($attendanceDaySummary['ticks'] as $tick)
+                                                <span>{{ $tick }}</span>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @else
+                                    <p class="text-muted fs-13 mb-0">No attendance or shift times recorded today.</p>
+                                @endif
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- /Attendance and Working Hours -->
 
             <!-- Total Employee -->
             <div class="d-flex"

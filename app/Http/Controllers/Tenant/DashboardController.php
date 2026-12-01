@@ -15,6 +15,7 @@ use App\Models\Tenant\Company;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Designation;
 use App\Models\Tenant\Grade;
+use App\Models\Tenant\InOutMuster;
 use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\LeaveType;
 use App\Models\Tenant\Location;
@@ -22,6 +23,8 @@ use App\Models\Tenant\Machine;
 use App\Models\Tenant\SubDepartment;
 use App\Models\Tenant\SubCategory;
 use App\Models\Tenant\StatusMuster;
+use App\Models\Tenant\Shift;
+use App\Models\Tenant\ShiftMuster;
 use App\Models\Tenant\Team;
 use App\Models\Tenant\Unit;
 use App\Models\Tenant\User;
@@ -32,6 +35,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 
@@ -46,6 +50,7 @@ class DashboardController extends Controller
             $user?->mname,
             $user?->lname,
         ])));
+        $currentUserId = $user?->getAuthIdentifier();
         $today = now();
         $tomorrow = $today->copy()->addDay();
         $leaveConflictStartDate = $today->copy()->startOfMonth()->toDateString();
@@ -123,15 +128,23 @@ class DashboardController extends Controller
                 'profile_pic',
             ]);
         $employeeIds = $employees->pluck('id');
+        $dashboardUserIds = $employeeIds
+            ->concat($currentUserId !== null ? [(int) $currentUserId] : [])
+            ->unique()
+            ->values();
         $employeeStatusData = $this->employeeStatusSummary($employees, $today, $employeeStatusPeriod);
         $dailyAttendanceByUser = Attendance::year((int) $today->year)
             ->whereDate('date', $today->toDateString())
-            ->whereIn('user_id', $employeeIds)
+            ->whereIn('user_id', $dashboardUserIds)
+            ->orderBy('id')
             ->get([
                 'user_id',
                 'in_time',
                 'out_time',
+                'shift_in_time',
+                'shift_out_time',
                 'work_time',
+                'total_overtime_minutes',
                 'is_late',
                 'late_minutes',
                 'is_early',
@@ -140,6 +153,142 @@ class DashboardController extends Controller
                 'is_weekoff',
             ])
             ->keyBy('user_id');
+        $todayInOutMustersByUser = InOutMuster::year((int) $today->year)
+            ->whereDate('date', $today->toDateString())
+            ->whereIn('user_id', $dashboardUserIds)
+            ->get(['user_id', 'in_time', 'out_time'])
+            ->groupBy('user_id');
+        $todayShiftMusters = ShiftMuster::query()
+            ->whereDate('date', $today->toDateString())
+            ->whereIn('user_id', $dashboardUserIds)
+            ->get(['user_id', 'shift', 'calculated_shift']);
+        $shiftIds = $todayShiftMusters
+            ->flatMap(static function (ShiftMuster $muster): array {
+                $assignedShiftIds = $muster->calculated_shift !== null
+                    ? [$muster->calculated_shift]
+                    : (is_array($muster->shift) ? $muster->shift : [$muster->shift]);
+
+                return collect($assignedShiftIds)
+                    ->filter(static fn ($shiftId): bool => is_numeric($shiftId))
+                    ->map(static fn ($shiftId): int => (int) $shiftId)
+                    ->all();
+            })
+            ->unique()
+            ->values();
+        $shiftsById = Shift::query()
+            ->whereIn('id', $shiftIds)
+            ->get(['id', 'in_time', 'out_time'])
+            ->keyBy('id');
+        $scheduledShiftRangesByUser = $todayShiftMusters
+            ->groupBy('user_id')
+            ->map(function (Collection $musters) use ($shiftsById, $today): Collection {
+                return $musters
+                    ->flatMap(static function (ShiftMuster $muster) use ($shiftsById, $today): array {
+                        $assignedShiftIds = $muster->calculated_shift !== null
+                            ? [$muster->calculated_shift]
+                            : (is_array($muster->shift) ? $muster->shift : [$muster->shift]);
+
+                        return collect($assignedShiftIds)
+                            ->map(static function ($shiftId) use ($shiftsById, $today): ?array {
+                                if (! is_numeric($shiftId)) {
+                                    return null;
+                                }
+
+                                $shift = $shiftsById->get((int) $shiftId);
+                                if ($shift?->in_time === null || $shift->out_time === null) {
+                                    return null;
+                                }
+
+                                $start = $today->copy()->setTime(
+                                    (int) $shift->in_time->format('H'),
+                                    (int) $shift->in_time->format('i'),
+                                    (int) $shift->in_time->format('s'),
+                                );
+                                $end = $today->copy()->setTime(
+                                    (int) $shift->out_time->format('H'),
+                                    (int) $shift->out_time->format('i'),
+                                    (int) $shift->out_time->format('s'),
+                                );
+                                if (! $end->greaterThan($start)) {
+                                    $end->addDay();
+                                }
+
+                                return ['start' => $start, 'end' => $end];
+                            })
+                            ->filter()
+                            ->all();
+                    })
+                    ->values();
+            });
+        $currentUserAttendanceDaySummary = $currentUserId === null
+            ? $this->attendanceDaySummary(collect(), collect(), collect(), $today)
+            : $this->attendanceDaySummary(
+                collect($dailyAttendanceByUser->all())->only([(int) $currentUserId]),
+                collect($todayInOutMustersByUser->all())->only([(int) $currentUserId]),
+                collect($scheduledShiftRangesByUser->all())->only([(int) $currentUserId]),
+                $today,
+            );
+        $attendanceDaySummary = $currentUserAttendanceDaySummary;
+        $currentUserShiftMinutes = 0;
+        $currentUserAttendance = $currentUserId === null
+            ? null
+            : $dailyAttendanceByUser->get((int) $currentUserId);
+        $currentUserShiftStart = $currentUserAttendance?->shift_in_time;
+        $currentUserShiftEnd = $currentUserAttendance?->shift_out_time;
+        if (
+            $currentUserShiftStart !== null
+            && $currentUserShiftEnd !== null
+            && $currentUserShiftEnd->greaterThan($currentUserShiftStart)
+        ) {
+            $currentUserShiftMinutes = (int) $currentUserShiftStart->diffInMinutes($currentUserShiftEnd);
+        } elseif ($currentUserId !== null) {
+            $currentUserShiftMinutes = (int) (
+                $scheduledShiftRangesByUser
+                    ->get((int) $currentUserId, collect())
+                    ->max(static fn (array $range): int => (int) $range['start']->diffInMinutes($range['end']))
+                ?? 0
+            );
+        }
+        $currentUserAttendanceProgress = $currentUserShiftMinutes > 0
+            ? min(
+                100,
+                round(
+                    $currentUserAttendanceDaySummary['total_working_minutes'] / $currentUserShiftMinutes * 100,
+                    2,
+                ),
+            )
+            : 0;
+        $weekStartDate = $today->copy()->startOfWeek()->toDateString();
+        $monthStartDate = $today->copy()->startOfMonth()->toDateString();
+        $todayDate = $today->toDateString();
+        $hoursSummaryStartDate = min($weekStartDate, $monthStartDate);
+        $hoursSummary = Attendance::year((int) $today->year)
+            ->where('user_id', (int) ($currentUserId ?? 0))
+            ->whereBetween('date', [$hoursSummaryStartDate, $todayDate])
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN date = ? THEN work_time ELSE 0 END), 0) as today_minutes,
+                COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN work_time ELSE 0 END), 0) as week_minutes,
+                COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN work_time ELSE 0 END), 0) as month_minutes,
+                COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN total_overtime_minutes ELSE 0 END), 0) as overtime_minutes',
+                [
+                    $todayDate,
+                    $weekStartDate,
+                    $todayDate,
+                    $monthStartDate,
+                    $todayDate,
+                    $monthStartDate,
+                    $todayDate,
+                ],
+            )
+            ->first();
+        $formatHours = static fn (int $minutes): string => intdiv($minutes, 60).'h '
+            .str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
+        $attendanceHoursSummary = [
+            'today' => $formatHours((int) ($hoursSummary->today_minutes ?? 0)),
+            'week' => $formatHours((int) ($hoursSummary->week_minutes ?? 0)),
+            'month' => $formatHours((int) ($hoursSummary->month_minutes ?? 0)),
+            'overtime' => $formatHours((int) ($hoursSummary->overtime_minutes ?? 0)),
+        ];
         $designationIds = $employees
             ->flatMap(fn (User $employee): array => $this->idsFrom($employee->designation_id))
             ->unique()
@@ -450,6 +599,10 @@ class DashboardController extends Controller
             'recentUsers' => User::query()->latest('id')->limit(5)->get(),
             'clockInOutEmployees' => $clockInOutEmployees,
             'clockInOutStatusRecords' => $clockInOutStatusRecords,
+            'attendanceHoursSummary' => $attendanceHoursSummary,
+            'attendanceDaySummary' => $attendanceDaySummary,
+            'currentUserAttendanceDaySummary' => $currentUserAttendanceDaySummary,
+            'currentUserAttendanceProgress' => $currentUserAttendanceProgress,
         ], $employeeStatusData, $this->attendanceOverviewSummary(
             (int) ($user?->getAuthIdentifier() ?? 0),
             $today,
@@ -731,6 +884,324 @@ class DashboardController extends Controller
                 'total' => $total,
             ],
         ]);
+    }
+
+    /**
+     * @param Collection<int, Attendance> $attendanceRecords
+     * @param Collection<int, Collection<int, InOutMuster>> $inOutMustersByUser
+     * @param Collection<int, Collection<int, array{start: Carbon, end: Carbon}>> $scheduledShiftRangesByUser
+     * @return array{
+     *     total_working: string,
+     *     total_working_minutes: int,
+     *     productive: string,
+     *     break: string,
+     *     overtime: string,
+     *     has_schedule: bool,
+     *     ticks: array<int, string>,
+     *     segments: array<int, array{left: float, width: float, type: string, start: string, end: string}>
+     * }
+     */
+    private function attendanceDaySummary(
+        Collection $attendanceRecords,
+        Collection $inOutMustersByUser,
+        Collection $scheduledShiftRangesByUser,
+        Carbon $now,
+    ): array {
+        $totalWorkingMinutes = 0;
+        $productiveMinutes = 0;
+        $breakMinutes = 0;
+        $overtimeMinutes = 0;
+        $timelineIntervals = [];
+        $rangeStart = null;
+        $rangeEnd = null;
+
+        foreach ($attendanceRecords as $attendance) {
+            $shiftStart = $attendance->shift_in_time?->copy();
+            $shiftEnd = $attendance->shift_out_time?->copy();
+            $attendanceStart = $attendance->in_time?->copy();
+            $attendanceEnd = $attendance->out_time?->copy()
+                ?? ($attendanceStart !== null ? $now->copy() : null);
+
+            foreach ([$shiftStart, $attendanceStart] as $start) {
+                if ($start !== null && ($rangeStart === null || $start->lessThan($rangeStart))) {
+                    $rangeStart = $start->copy();
+                }
+            }
+
+            foreach ([$shiftEnd, $attendanceEnd] as $end) {
+                if ($end !== null && ($rangeEnd === null || $end->greaterThan($rangeEnd))) {
+                    $rangeEnd = $end->copy();
+                }
+            }
+
+            if (
+                $attendanceStart === null
+                || $attendanceEnd === null
+                || ! $attendanceEnd->greaterThan($attendanceStart)
+            ) {
+                continue;
+            }
+
+            $totalSpanMinutes = (int) $attendanceStart->diffInMinutes($attendanceEnd);
+            $totalWorkingMinutes += $totalSpanMinutes;
+            $workIntervals = [];
+
+            foreach ($inOutMustersByUser->get((int) $attendance->user_id, collect()) as $muster) {
+                if ($muster->in_time === null) {
+                    continue;
+                }
+
+                $start = $muster->in_time->copy()->greaterThan($attendanceStart)
+                    ? $muster->in_time->copy()
+                    : $attendanceStart->copy();
+                $musterEnd = $muster->out_time?->copy() ?? $now->copy();
+                $end = $musterEnd->lessThan($attendanceEnd)
+                    ? $musterEnd
+                    : $attendanceEnd->copy();
+
+                if ($end->greaterThan($start)) {
+                    $workIntervals[] = ['start' => $start, 'end' => $end];
+                }
+            }
+
+            if ($workIntervals === [] && (int) $attendance->work_time > 0) {
+                $fallbackEnd = $attendanceStart->copy()->addMinutes(
+                    min((int) $attendance->work_time, $totalSpanMinutes),
+                );
+                $workIntervals[] = ['start' => $attendanceStart->copy(), 'end' => $fallbackEnd];
+            }
+
+            usort(
+                $workIntervals,
+                static fn (array $left, array $right): int => $left['start'] <=> $right['start'],
+            );
+            $mergedWorkIntervals = [];
+            foreach ($workIntervals as $interval) {
+                $lastIndex = count($mergedWorkIntervals) - 1;
+                if (
+                    $lastIndex < 0
+                    || $interval['start']->greaterThan($mergedWorkIntervals[$lastIndex]['end'])
+                ) {
+                    $mergedWorkIntervals[] = $interval;
+
+                    continue;
+                }
+
+                if ($interval['end']->greaterThan($mergedWorkIntervals[$lastIndex]['end'])) {
+                    $mergedWorkIntervals[$lastIndex]['end'] = $interval['end'];
+                }
+            }
+
+            $actualWorkMinutes = 0;
+            foreach ($mergedWorkIntervals as $interval) {
+                $actualWorkMinutes += (int) $interval['start']->diffInMinutes($interval['end']);
+                $this->appendAttendanceTimelineWork(
+                    $timelineIntervals,
+                    $interval['start'],
+                    $interval['end'],
+                    $shiftStart,
+                    $shiftEnd,
+                );
+            }
+
+            $recordedOvertimeMinutes = min(
+                (int) ($attendance->total_overtime_minutes ?? 0),
+                $actualWorkMinutes,
+            );
+            $productiveMinutes += max(0, $actualWorkMinutes - $recordedOvertimeMinutes);
+            $overtimeMinutes += $recordedOvertimeMinutes;
+            $breakMinutes += max(0, $totalSpanMinutes - $actualWorkMinutes);
+
+            $cursor = $attendanceStart->copy();
+            foreach ($mergedWorkIntervals as $interval) {
+                if ($interval['start']->greaterThan($cursor)) {
+                    $timelineIntervals[] = [
+                        'start' => $cursor->copy(),
+                        'end' => $interval['start']->copy(),
+                        'type' => 'break',
+                    ];
+                }
+
+                if ($interval['end']->greaterThan($cursor)) {
+                    $cursor = $interval['end']->copy();
+                }
+            }
+
+            if ($attendanceEnd->greaterThan($cursor)) {
+                $timelineIntervals[] = [
+                    'start' => $cursor,
+                    'end' => $attendanceEnd->copy(),
+                    'type' => 'break',
+                ];
+            }
+        }
+
+        foreach ($scheduledShiftRangesByUser as $scheduledShiftRanges) {
+            foreach ($scheduledShiftRanges as $shiftRange) {
+                if ($rangeStart === null || $shiftRange['start']->lessThan($rangeStart)) {
+                    $rangeStart = $shiftRange['start']->copy();
+                }
+
+                if ($rangeEnd === null || $shiftRange['end']->greaterThan($rangeEnd)) {
+                    $rangeEnd = $shiftRange['end']->copy();
+                }
+            }
+        }
+
+        $ticks = [];
+        $segments = [];
+        if ($rangeStart !== null && $rangeEnd !== null) {
+            $timelineStart = $rangeStart->copy()->startOfHour();
+            $timelineEnd = $rangeEnd->copy()->startOfHour();
+            if ($rangeEnd->minute !== 0 || $rangeEnd->second !== 0) {
+                $timelineEnd->addHour();
+            }
+            if (! $timelineEnd->greaterThan($timelineStart)) {
+                $timelineEnd = $timelineStart->copy()->addHour();
+            }
+
+            for ($slotStart = $timelineStart->copy(); $slotStart->lessThan($timelineEnd); $slotStart->addHour()) {
+                $ticks[] = $slotStart->format('H:i');
+            }
+            $ticks[] = $timelineEnd->format('H:i');
+
+            $boundaries = [
+                $timelineStart->getTimestamp() => $timelineStart->copy(),
+                $timelineEnd->getTimestamp() => $timelineEnd->copy(),
+            ];
+            foreach ($timelineIntervals as $interval) {
+                $segmentStart = $interval['start']->greaterThan($timelineStart)
+                    ? $interval['start']->copy()
+                    : $timelineStart->copy();
+                $segmentEnd = $interval['end']->lessThan($timelineEnd)
+                    ? $interval['end']->copy()
+                    : $timelineEnd->copy();
+
+                if ($segmentEnd->greaterThan($segmentStart)) {
+                    $boundaries[$segmentStart->getTimestamp()] = $segmentStart;
+                    $boundaries[$segmentEnd->getTimestamp()] = $segmentEnd;
+                }
+            }
+            ksort($boundaries);
+            $boundaries = array_values($boundaries);
+            $timelineSeconds = max(1, (int) $timelineStart->diffInSeconds($timelineEnd));
+            $timelineSegments = [];
+            $categoryPriority = ['productive' => 0, 'break' => 1, 'overtime' => 2];
+
+            for ($index = 0; $index < count($boundaries) - 1; $index++) {
+                $segmentStart = $boundaries[$index];
+                $segmentEnd = $boundaries[$index + 1];
+                $categoryCounts = ['productive' => 0, 'break' => 0, 'overtime' => 0];
+
+                foreach ($timelineIntervals as $interval) {
+                    if (
+                        $interval['start']->lessThan($segmentEnd)
+                        && $interval['end']->greaterThan($segmentStart)
+                    ) {
+                        $categoryCounts[$interval['type']]++;
+                    }
+                }
+
+                $activeType = null;
+                foreach ($categoryCounts as $type => $count) {
+                    if (
+                        $count > 0
+                        && (
+                            $activeType === null
+                            || $count > $categoryCounts[$activeType]
+                            || (
+                                $count === $categoryCounts[$activeType]
+                                && $categoryPriority[$type] > $categoryPriority[$activeType]
+                            )
+                        )
+                    ) {
+                        $activeType = $type;
+                    }
+                }
+
+                if ($activeType === null) {
+                    continue;
+                }
+
+                $lastIndex = count($timelineSegments) - 1;
+                if (
+                    $lastIndex >= 0
+                    && $timelineSegments[$lastIndex]['type'] === $activeType
+                    && $timelineSegments[$lastIndex]['end']->equalTo($segmentStart)
+                ) {
+                    $timelineSegments[$lastIndex]['end'] = $segmentEnd->copy();
+
+                    continue;
+                }
+
+                $timelineSegments[] = [
+                    'start' => $segmentStart->copy(),
+                    'end' => $segmentEnd->copy(),
+                    'type' => $activeType,
+                ];
+            }
+
+            foreach ($timelineSegments as $segment) {
+                $segments[] = [
+                    'left' => round(
+                        $timelineStart->diffInSeconds($segment['start']) / $timelineSeconds * 100,
+                        4,
+                    ),
+                    'width' => round(
+                        $segment['start']->diffInSeconds($segment['end']) / $timelineSeconds * 100,
+                        4,
+                    ),
+                    'type' => $segment['type'],
+                    'start' => $segment['start']->format('H:i'),
+                    'end' => $segment['end']->format('H:i'),
+                ];
+            }
+        }
+
+        $formatHours = static fn (int $minutes): string => intdiv($minutes, 60).'h '
+            .str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
+
+        return [
+            'total_working' => $formatHours($totalWorkingMinutes),
+            'total_working_minutes' => $totalWorkingMinutes,
+            'productive' => $formatHours($productiveMinutes),
+            'break' => $formatHours($breakMinutes),
+            'overtime' => $formatHours($overtimeMinutes),
+            'has_schedule' => $ticks !== [],
+            'ticks' => $ticks,
+            'segments' => $segments,
+        ];
+    }
+
+    /**
+     * @param array<int, array{start: Carbon, end: Carbon, type: string}> $intervals
+     */
+    private function appendAttendanceTimelineWork(
+        array &$intervals,
+        Carbon $start,
+        Carbon $end,
+        ?Carbon $shiftStart,
+        ?Carbon $shiftEnd,
+    ): void {
+        $cursor = $start->copy();
+
+        if ($shiftStart !== null && $cursor->lessThan($shiftStart)) {
+            $segmentEnd = $end->lessThan($shiftStart) ? $end->copy() : $shiftStart->copy();
+            $intervals[] = ['start' => $cursor->copy(), 'end' => $segmentEnd, 'type' => 'overtime'];
+            $cursor = $segmentEnd;
+        }
+
+        if ($cursor->lessThan($end) && ($shiftEnd === null || $cursor->lessThan($shiftEnd))) {
+            $segmentEnd = $shiftEnd !== null && $end->greaterThan($shiftEnd)
+                ? $shiftEnd->copy()
+                : $end->copy();
+            $intervals[] = ['start' => $cursor->copy(), 'end' => $segmentEnd, 'type' => 'productive'];
+            $cursor = $segmentEnd;
+        }
+
+        if ($cursor->lessThan($end)) {
+            $intervals[] = ['start' => $cursor, 'end' => $end->copy(), 'type' => 'overtime'];
+        }
     }
 
     /**

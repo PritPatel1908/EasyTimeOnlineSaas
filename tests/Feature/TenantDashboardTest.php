@@ -165,6 +165,23 @@ class TenantDashboardTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('shifts', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('code');
+            $table->time('in_time')->nullable();
+            $table->time('out_time')->nullable();
+            $table->softDeletes();
+        });
+
+        Schema::create('shift_musters', function (Blueprint $table) {
+            $table->id();
+            $table->date('date');
+            $table->unsignedBigInteger('user_id');
+            $table->json('shift')->nullable();
+            $table->unsignedBigInteger('calculated_shift')->nullable();
+        });
+
         DB::table('companies')->insert([
             ['id' => 1, 'name' => 'Alpha Co'],
             ['id' => 2, 'name' => 'Beta Co'],
@@ -477,6 +494,12 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $this->assertSame([
+            'today' => '0h 00m',
+            'week' => '0h 00m',
+            'month' => '0h 00m',
+            'overtime' => '0h 00m',
+        ], $response->getData()['attendanceHoursSummary']);
         $employeeOvertimeChart = $response->getData()['employeeOvertimeChart'];
         $this->assertSame(today()->startOfMonth()->toDateString(), $employeeOvertimeChart['start_date']);
         $this->assertSame(today()->endOfMonth()->toDateString(), $employeeOvertimeChart['end_date']);
@@ -773,5 +796,111 @@ class TenantDashboardTest extends TestCase
             $response->getData()['clockInOutStatusRecords']->pluck('status')->all(),
         );
         $this->assertStringNotContainsString('/tenancy/assets/', asset('build/favicon.png'));
+
+        $shiftStart = today()->copy()->setTime(8, 0)->toDateTimeString();
+        $breakStart = today()->copy()->setTime(12, 0)->toDateTimeString();
+        $breakEnd = today()->copy()->setTime(13, 0)->toDateTimeString();
+        $shiftEnd = today()->copy()->setTime(17, 0)->toDateTimeString();
+        DB::table('attendances'.now()->year)
+            ->where('user_id', 2)
+            ->whereDate('date', today())
+            ->update([
+                'shift_in_time' => $shiftStart,
+                'shift_out_time' => $shiftEnd,
+                'in_time' => $shiftStart,
+                'out_time' => $shiftEnd,
+                'work_time' => 480,
+                'total_overtime_minutes' => 0,
+            ]);
+        DB::table('in_out_musters'.now()->year)
+            ->where('user_id', 2)
+            ->whereDate('date', today())
+            ->delete();
+        DB::table('in_out_musters'.now()->year)->insert([
+            [
+                'user_id' => 2,
+                'date' => today()->toDateString(),
+                'in_time' => $shiftStart,
+                'out_time' => $breakStart,
+            ],
+            [
+                'user_id' => 2,
+                'date' => today()->toDateString(),
+                'in_time' => $breakEnd,
+                'out_time' => $shiftEnd,
+            ],
+        ]);
+        DB::table('shifts')->insert([
+            'id' => 1,
+            'name' => 'Morning',
+            'code' => 'MORNING',
+            'in_time' => '06:00:00',
+            'out_time' => '14:00:00',
+        ]);
+        DB::table('shift_musters')->insert([
+            [
+                'date' => today()->toDateString(),
+                'user_id' => 3,
+                'shift' => '[1]',
+            ],
+            [
+                'date' => today()->toDateString(),
+                'user_id' => 1,
+                'shift' => '[1]',
+            ],
+        ]);
+        $currentUserShiftStart = today()->copy()->setTime(8, 0)->toDateTimeString();
+        $currentUserShiftEnd = today()->copy()->setTime(17, 0)->toDateTimeString();
+        DB::table('attendances'.now()->year)->insert([
+            'user_id' => 1,
+            'date' => today()->toDateString(),
+            'shift_in_time' => $currentUserShiftStart,
+            'shift_out_time' => $currentUserShiftEnd,
+            'in_time' => $currentUserShiftStart,
+            'out_time' => $currentUserShiftEnd,
+            'work_time' => 480,
+        ]);
+        DB::table('in_out_musters'.now()->year)->insert([
+            [
+                'user_id' => 1,
+                'date' => today()->toDateString(),
+                'in_time' => $shiftStart,
+                'out_time' => $breakStart,
+            ],
+            [
+                'user_id' => 1,
+                'date' => today()->toDateString(),
+                'in_time' => $breakEnd,
+                'out_time' => $shiftEnd,
+            ],
+        ]);
+
+        $summaryResponse = app(DashboardController::class)->index();
+        $currentUserAttendanceDaySummary = $summaryResponse->getData()['currentUserAttendanceDaySummary'];
+        $this->assertSame('9h 00m', $currentUserAttendanceDaySummary['total_working']);
+        $this->assertSame(100, $summaryResponse->getData()['currentUserAttendanceProgress']);
+        $this->assertSame([
+            'today' => '8h 00m',
+            'week' => '8h 00m',
+            'month' => '8h 00m',
+            'overtime' => '0h 00m',
+        ], $summaryResponse->getData()['attendanceHoursSummary']);
+        $attendanceDaySummary = $summaryResponse->getData()['attendanceDaySummary'];
+        $this->assertSame('9h 00m', $attendanceDaySummary['total_working']);
+        $this->assertSame('8h 00m', $attendanceDaySummary['productive']);
+        $this->assertSame('1h 00m', $attendanceDaySummary['break']);
+        $this->assertSame('0h 00m', $attendanceDaySummary['overtime']);
+        $this->assertContains('06:00', $attendanceDaySummary['ticks']);
+        $this->assertContains('14:00', $attendanceDaySummary['ticks']);
+        $this->assertContains('08:00', $attendanceDaySummary['ticks']);
+        $this->assertContains('17:00', $attendanceDaySummary['ticks']);
+        $this->assertSame(
+            '12:00',
+            collect($attendanceDaySummary['segments'])->firstWhere('start', '08:00')['end'],
+        );
+        $this->assertSame(
+            '13:00',
+            collect($attendanceDaySummary['segments'])->firstWhere('start', '12:00')['end'],
+        );
     }
 }
