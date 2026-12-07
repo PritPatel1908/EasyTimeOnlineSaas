@@ -323,6 +323,19 @@
         font-size: 12px;
     }
 
+    [data-dashboard-static-widget="employee-overtime"] .dashboard-widget-width-select-container .ts-control::after {
+        position: absolute;
+        top: 50%;
+        right: 12px;
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid #6c757d;
+        border-bottom: 1.5px solid #6c757d;
+        content: "";
+        pointer-events: none;
+        transform: translateY(-70%) rotate(45deg);
+    }
+
     .employee-status-period-select-container {
         width: 125px;
         min-width: 125px;
@@ -1974,9 +1987,22 @@
             data-dashboard-layout-user="{{ $currentUserId }}">
             <div class="d-flex" data-dashboard-static-widget="employee-overtime"
                 data-dashboard-widget-label="Employee Overtime" data-dashboard-widget-width="12"
+                data-dashboard-widget-locked="false"
                 data-dashboard-layout-user="{{ $currentUserId }}" style="grid-column: span 12;">
                 <div class="card flex-fill" data-overtime-widget aria-busy="false">
                     <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Employee Overtime section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Employee Overtime position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
                         <h5 class="mb-2">Employee Overtime</h5>
                         <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
                             <div id="employee-overtime-range-form" class="d-flex align-items-center gap-2"

@@ -2713,7 +2713,8 @@ if (document.getElementById('emp-department')) {
     var dashboardWidgetGridIds = [
       'dashboard-widget-grid',
       'dashboard-widget-grid-secondary',
-      'dashboard-widget-grid-tertiary'
+      'dashboard-widget-grid-tertiary',
+      'dashboard-employee-overtime'
     ];
     var dashboardWidgetGrids = dashboardWidgetGridIds
       .map(function (gridId) {
