@@ -28,10 +28,9 @@ class AbsentRuleController extends Controller
     public function index(): View
     {
         return view('time-management.absent-rules.index', [
-            'absentRules' => AbsentRule::query()
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'absentRules' => $this->paginateClientSide(
+                AbsentRule::query()->latest('id'),
+            ),
         ]);
     }
 

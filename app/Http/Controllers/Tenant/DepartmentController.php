@@ -29,7 +29,7 @@ class DepartmentController extends Controller
     public function index(): View
     {
         return view('company-structure.departments.index', [
-            'departments' => Department::query()->latest('id')->paginate(15)->withQueryString(),
+            'departments' => $this->paginateClientSide(Department::query()->latest('id')),
             'companies' => Company::query()->where('status', 1)->orderBy('name')->get(),
         ]);
     }

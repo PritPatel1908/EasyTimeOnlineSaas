@@ -42,12 +42,12 @@ class ShiftChangeApplicationController extends Controller
 
     public function index(): View
     {
-        $applications = ShiftChangeApplication::query()
-            ->with(['Users', 'shifts', 'shift_rotation', 'approval_statuses'])
-            ->latest('from_date')
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $applications = $this->paginateClientSide(
+            ShiftChangeApplication::query()
+                ->with(['Users', 'shifts', 'shift_rotation', 'approval_statuses'])
+                ->latest('from_date')
+                ->latest('id'),
+        );
         $cancellationStatuses = ApprovedApplicationEffectSnapshot::query()
             ->where('approvable_type', ShiftChangeApplication::class)
             ->whereIn('approvable_id', $applications->getCollection()->modelKeys())

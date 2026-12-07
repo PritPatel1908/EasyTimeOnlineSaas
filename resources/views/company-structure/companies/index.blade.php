@@ -100,14 +100,6 @@
                     </table>
                 </div>
             </div>
-            @if ($companies->hasPages())
-                <div class="card-footer d-flex align-items-center justify-content-between flex-wrap row-gap-2">
-                    <p class="mb-0 text-muted fs-13">
-                        Showing {{ $companies->firstItem() }}–{{ $companies->lastItem() }} of {{ $companies->total() }} companies
-                    </p>
-                    {{ $companies->links() }}
-                </div>
-            @endif
         </div>
         {{-- /Company List --}}
 
@@ -239,30 +231,7 @@
             })
             .then(function (data) {
                 var table = document.querySelector('table.datatable');
-                var sourceBody = table.querySelector('tbody');
-                var rowContainer = document.createElement('tbody');
-                var visibleBody = document.querySelector('.gridjs-tbody');
-
-                rowContainer.innerHTML = data.html;
-                sourceBody.innerHTML = data.html;
-
-                if (visibleBody) {
-                    visibleBody.innerHTML = '';
-                    rowContainer.querySelectorAll('tr').forEach(function (row) {
-                        row.classList.add('gridjs-tr');
-                        row.querySelectorAll('td').forEach(function (cell) {
-                            cell.classList.add('gridjs-td');
-                        });
-                        visibleBody.appendChild(row);
-                    });
-                }
-
-                var summary = document.querySelector('.gridjs-summary');
-                if (summary) {
-                    summary.textContent = data.count === 0
-                        ? 'No records to show'
-                        : 'Showing 1-' + data.count + ' of ' + data.count + ' entries';
-                }
+                table.querySelector('tbody').innerHTML = data.html;
 
                 // Reuse the shared alert helper exposed by import-poll partial
                 if (typeof window.importPollShowAlert === 'function') {

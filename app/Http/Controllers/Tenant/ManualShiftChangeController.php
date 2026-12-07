@@ -123,12 +123,12 @@ class ManualShiftChangeController extends Controller
     public function index(): View
     {
         return view('time-management.manual-shift-changes.index', [
-            'shiftChanges' => ShiftChange::query()
-                ->with(['Users', 'shifts', 'shift_rotation'])
-                ->latest('from_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'shiftChanges' => $this->paginateClientSide(
+                ShiftChange::query()
+                    ->with(['Users', 'shifts', 'shift_rotation'])
+                    ->latest('from_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

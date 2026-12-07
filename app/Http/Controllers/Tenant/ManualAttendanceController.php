@@ -41,12 +41,12 @@ class ManualAttendanceController extends Controller
     public function index(): View
     {
         return view('time-management.manual-attendances.index', [
-            'attendances' => ManualAttendance::query()
-                ->with('Users')
-                ->latest('in_time')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'attendances' => $this->paginateClientSide(
+                ManualAttendance::query()
+                    ->with('Users')
+                    ->latest('in_time')
+                    ->latest('id'),
+            ),
         ]);
     }
 

@@ -44,7 +44,7 @@ class CanteenFacilityController extends Controller
         }
 
         return view('company-structure.canteen-facilities.index', [
-            'canteenFacilities' => $query->paginate(15)->withQueryString(),
+            'canteenFacilities' => $this->paginateClientSide($query),
             'search' => $search,
             'status' => (string) $status,
         ]);

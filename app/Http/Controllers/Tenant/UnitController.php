@@ -28,7 +28,7 @@ class UnitController extends Controller
     public function index(): View
     {
         return view('company-structure.units.index', [
-            'units' => Unit::query()->latest('id')->paginate(15)->withQueryString(),
+            'units' => $this->paginateClientSide(Unit::query()->latest('id')),
         ]);
     }
 

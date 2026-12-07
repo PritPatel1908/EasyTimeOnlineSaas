@@ -30,11 +30,11 @@ class ShiftRotationController extends Controller
     public function index(): View
     {
         return view('time-management.shift-rotations.index', [
-            'shiftRotations' => ShiftRotation::query()
-                ->withCount('rotation_values')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'shiftRotations' => $this->paginateClientSide(
+                ShiftRotation::query()
+                    ->withCount('rotation_values')
+                    ->latest('id'),
+            ),
         ]);
     }
 

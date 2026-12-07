@@ -32,7 +32,7 @@ class CategoryController extends Controller
 
     public function index(): View
     {
-        return view('employee-structure.categories.index', ['categories' => Category::query()->latest('id')->paginate(15)->withQueryString()]);
+        return view('employee-structure.categories.index', ['categories' => $this->paginateClientSide(Category::query()->latest('id'))]);
     }
 
     public function show(Request $request): View

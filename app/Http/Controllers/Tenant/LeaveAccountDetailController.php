@@ -77,7 +77,7 @@ class LeaveAccountDetailController extends Controller
             ->orderByDesc('transaction_year')
             ->orderByDesc('id');
 
-        $transactions = $transactions->paginate(15)->withQueryString();
+        $transactions = $this->paginateClientSide($transactions);
         $accountIds = $transactions->getCollection()->pluck('leave_account_id')->filter()->unique();
         $leaveTypeIds = $transactions->getCollection()->pluck('leave_type_id')->filter()->unique();
 

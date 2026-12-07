@@ -40,12 +40,12 @@ class ManualAttendanceApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.manual-attendance-applications.index', [
-            'applications' => ManualAttendanceApplication::query()
-                ->with(['Users', 'approval_statuses'])
-                ->latest('in_time')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                ManualAttendanceApplication::query()
+                    ->with(['Users', 'approval_statuses'])
+                    ->latest('in_time')
+                    ->latest('id'),
+            ),
         ]);
     }
 

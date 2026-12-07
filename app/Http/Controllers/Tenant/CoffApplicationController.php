@@ -31,12 +31,12 @@ class CoffApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.coff-applications.index', [
-            'applications' => CoffApplication::query()
-                ->with(['user', 'approval_statuses'])
-                ->latest('coff_against_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                CoffApplication::query()
+                    ->with(['user', 'approval_statuses'])
+                    ->latest('coff_against_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

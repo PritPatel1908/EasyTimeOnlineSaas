@@ -40,12 +40,12 @@ class WeekOffChangeApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.week-off-change-applications.index', [
-            'applications' => WeekOffChangeApplication::query()
-                ->with(['Users', 'WeekOffChangeDetails', 'approval_statuses'])
-                ->latest('from_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                WeekOffChangeApplication::query()
+                    ->with(['Users', 'WeekOffChangeDetails', 'approval_statuses'])
+                    ->latest('from_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

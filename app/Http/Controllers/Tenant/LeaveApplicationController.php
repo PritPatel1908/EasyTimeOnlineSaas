@@ -46,12 +46,12 @@ class LeaveApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.leave-applications.index', [
-            'applications' => LeaveApplication::query()
-                ->with(['users', 'leave_type', 'leave_reason', 'approval_statuses'])
-                ->latest('application_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                LeaveApplication::query()
+                    ->with(['users', 'leave_type', 'leave_reason', 'approval_statuses'])
+                    ->latest('application_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

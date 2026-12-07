@@ -29,10 +29,7 @@ class ShiftController extends Controller
     public function index(): View
     {
         return view('time-management.shifts.index', [
-            'shifts' => Shift::query()
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'shifts' => $this->paginateClientSide(Shift::query()->latest('id')),
         ]);
     }
 

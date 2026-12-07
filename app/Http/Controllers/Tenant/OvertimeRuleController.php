@@ -29,11 +29,9 @@ class OvertimeRuleController extends Controller
     public function index(): View
     {
         return view('time-management.overtime-rules.index', [
-            'overtimeRules' => OvertimeRule::query()
+            'overtimeRules' => $this->paginateClientSide(OvertimeRule::query()
                 ->withCount('overtime_slabs')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+                ->latest('id')),
         ]);
     }
 

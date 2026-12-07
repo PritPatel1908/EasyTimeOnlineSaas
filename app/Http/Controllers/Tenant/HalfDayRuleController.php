@@ -28,10 +28,9 @@ class HalfDayRuleController extends Controller
     public function index(): View
     {
         return view('time-management.half-day-rules.index', [
-            'halfDayRules' => HalfDayRule::query()
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'halfDayRules' => $this->paginateClientSide(
+                HalfDayRule::query()->latest('id'),
+            ),
         ]);
     }
 

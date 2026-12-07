@@ -31,7 +31,7 @@ class MachineController extends Controller
     public function index(): View
     {
         return view('company-structure.machines.index', [
-            'machines' => Machine::query()->with(['company', 'location', 'area'])->latest('id')->paginate(15)->withQueryString(),
+            'machines' => $this->paginateClientSide(Machine::query()->with(['company', 'location', 'area'])->latest('id')),
         ]);
     }
 

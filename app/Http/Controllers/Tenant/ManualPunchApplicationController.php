@@ -40,12 +40,12 @@ class ManualPunchApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.manual-punch-applications.index', [
-            'applications' => ManualPunchApplication::query()
-                ->with(['Users', 'approval_statuses'])
-                ->latest('punch_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                ManualPunchApplication::query()
+                    ->with(['Users', 'approval_statuses'])
+                    ->latest('punch_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

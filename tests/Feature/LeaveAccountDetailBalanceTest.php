@@ -229,6 +229,9 @@ class LeaveAccountDetailBalanceTest extends TestCase
 
         $transactionList = (new LeaveAccountDetailController())->index()->getData()['transactions'];
         $this->assertSame(4, $transactionList->total());
+        $this->assertSame(4, $transactionList->getCollection()->count());
+        $this->assertSame(4, $transactionList->perPage());
+        $this->assertFalse($transactionList->hasPages());
         $this->assertSame('2027', $transactionList->first()->transaction_year);
         $this->assertSame(24.0, (float) $transactionList->first()->credit);
         $this->assertSame($previousYearBalance + 24, (float) $transactionList->first()->balance);

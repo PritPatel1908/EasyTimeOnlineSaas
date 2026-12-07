@@ -3,13 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Support\CsvImportTemplate;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 
 abstract class Controller
 {
+    /**
+     * Load all rows for the browser table while preserving paginator APIs used by views.
+     */
+    protected function paginateClientSide(EloquentBuilder|QueryBuilder $query): LengthAwarePaginator
+    {
+        $items = $query->get();
+        $total = $items->count();
+
+        return new LengthAwarePaginator($items, $total, max(1, $total), 1);
+    }
+
     /**
      * @param  class-string<Model>  $modelClass
      */

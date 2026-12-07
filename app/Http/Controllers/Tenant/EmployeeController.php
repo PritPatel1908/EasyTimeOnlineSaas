@@ -68,7 +68,7 @@ class EmployeeController extends Controller
 
     public function index(): View
     {
-        return view('employee-structure.employees.index', ['employees' => User::query()->where('user_type', 'employee')->latest('id')->paginate(15)->withQueryString()]);
+        return view('employee-structure.employees.index', ['employees' => $this->paginateClientSide(User::query()->where('user_type', 'employee')->latest('id'))]);
     }
 
     public function filterStatus(Request $request): JsonResponse

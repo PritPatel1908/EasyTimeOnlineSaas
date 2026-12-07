@@ -30,7 +30,7 @@ class AreaController extends Controller
     public function index(): View
     {
         return view('company-structure.areas.index', [
-            'areas' => Area::query()->latest('id')->paginate(15)->withQueryString(),
+            'areas' => $this->paginateClientSide(Area::query()->latest('id')),
         ]);
     }
 

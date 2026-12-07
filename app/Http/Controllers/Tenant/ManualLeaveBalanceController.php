@@ -34,12 +34,12 @@ class ManualLeaveBalanceController extends Controller
     public function index(): View
     {
         return view('employee-structure.manual-leave-balances.index', [
-            'balances' => ManualLeaveBalance::query()
-                ->with(['Users', 'leave_type'])
-                ->latest('date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'balances' => $this->paginateClientSide(
+                ManualLeaveBalance::query()
+                    ->with(['Users', 'leave_type'])
+                    ->latest('date')
+                    ->latest('id'),
+            ),
             'locationsById' => Location::query()->get(['id', 'name'])->keyBy('id'),
             'companiesById' => Company::query()->get(['id', 'name'])->keyBy('id'),
         ]);

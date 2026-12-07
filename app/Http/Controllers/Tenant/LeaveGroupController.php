@@ -31,14 +31,12 @@ class LeaveGroupController extends Controller
     public function index(): View
     {
         return view('employee-structure.leave-groups.index', [
-            'leaveGroups' => LeaveGroup::query()
+            'leaveGroups' => $this->paginateClientSide(LeaveGroup::query()
                 ->withCount([
                     'grade_wise_monthly_leave_details as monthly_rules_count',
                     'grade_wise_yearly_leave_details as yearly_rules_count',
                 ])
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+                ->latest('id')),
         ]);
     }
 

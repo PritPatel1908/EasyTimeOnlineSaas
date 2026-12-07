@@ -28,10 +28,9 @@ class LateComingRuleController extends Controller
     public function index(): View
     {
         return view('time-management.late-coming-rules.index', [
-            'lateComingRules' => LateComingRule::query()
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'lateComingRules' => $this->paginateClientSide(
+                LateComingRule::query()->latest('id'),
+            ),
         ]);
     }
 

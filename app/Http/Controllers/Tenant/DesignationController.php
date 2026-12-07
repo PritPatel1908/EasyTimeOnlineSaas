@@ -32,7 +32,7 @@ class DesignationController extends Controller
     public function index(): View
     {
         return view('employee-structure.designations.index', [
-            'designations' => Designation::query()->latest('id')->paginate(15)->withQueryString(),
+            'designations' => $this->paginateClientSide(Designation::query()->latest('id')),
         ]);
     }
 

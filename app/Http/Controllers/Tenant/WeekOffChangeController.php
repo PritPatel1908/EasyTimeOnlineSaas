@@ -125,12 +125,12 @@ class WeekOffChangeController extends Controller
     public function index(): View
     {
         return view('time-management.week-off-changes.index', [
-            'weekOffChanges' => WeekOffChange::query()
-                ->with(['Users', 'WeekOffChangeDetails'])
-                ->latest('from_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'weekOffChanges' => $this->paginateClientSide(
+                WeekOffChange::query()
+                    ->with(['Users', 'WeekOffChangeDetails'])
+                    ->latest('from_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

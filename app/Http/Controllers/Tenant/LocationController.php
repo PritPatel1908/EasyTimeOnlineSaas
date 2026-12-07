@@ -27,7 +27,7 @@ class LocationController extends Controller
 {
     public function index(): View
     {
-        return view('company-structure.locations.index', ['locations' => Location::query()->latest('id')->paginate(15)->withQueryString()]);
+        return view('company-structure.locations.index', ['locations' => $this->paginateClientSide(Location::query()->latest('id'))]);
     }
 
     public function show(Request $request): View

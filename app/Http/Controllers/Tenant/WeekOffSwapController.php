@@ -42,12 +42,12 @@ class WeekOffSwapController extends Controller
     public function index(): View
     {
         return view('time-management.week-off-swaps.index', [
-            'weekOffSwaps' => WeekOffSwap::query()
-                ->with('Users')
-                ->latest('week_date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'weekOffSwaps' => $this->paginateClientSide(
+                WeekOffSwap::query()
+                    ->with('Users')
+                    ->latest('week_date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

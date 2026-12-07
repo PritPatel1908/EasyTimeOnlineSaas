@@ -33,10 +33,9 @@ class FinancialYearController extends Controller
     public function index(): View
     {
         return view('time-management.financial-years.index', [
-            'financialYears' => FinancialYear::query()
-                ->latest('start_date')
-                ->paginate(15)
-                ->withQueryString(),
+            'financialYears' => $this->paginateClientSide(
+                FinancialYear::query()->latest('start_date'),
+            ),
             'startedFinancialYearId' => $this->startedFinancialYearId(),
         ]);
     }

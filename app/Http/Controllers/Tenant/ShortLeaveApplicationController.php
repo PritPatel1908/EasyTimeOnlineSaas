@@ -42,12 +42,12 @@ class ShortLeaveApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.short-leave-applications.index', [
-            'applications' => ShortLeaveApplication::query()
-                ->with(['user', 'approval_statuses'])
-                ->latest('date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                ShortLeaveApplication::query()
+                    ->with(['user', 'approval_statuses'])
+                    ->latest('date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

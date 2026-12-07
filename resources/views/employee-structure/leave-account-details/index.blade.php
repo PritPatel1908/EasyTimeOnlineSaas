@@ -37,9 +37,6 @@
                 </tbody>
             </table>
         </div></div>
-        @if ($transactions->hasPages())
-            <div class="card-footer d-flex align-items-center justify-content-between flex-wrap row-gap-2"><p class="mb-0 text-muted fs-13">Showing {{ $transactions->firstItem() }}–{{ $transactions->lastItem() }} of {{ $transactions->total() }} leave transactions</p>{{ $transactions->links() }}</div>
-        @endif
     </div>
 </div>@include('partials.footer')</div>
 @endsection

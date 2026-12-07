@@ -31,12 +31,12 @@ class OvertimeApplicationController extends Controller
     public function index(): View
     {
         return view('time-management.overtime-applications.index', [
-            'applications' => OvertimeApplication::query()
-                ->with(['user', 'approval_statuses'])
-                ->latest('date')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'applications' => $this->paginateClientSide(
+                OvertimeApplication::query()
+                    ->with(['user', 'approval_statuses'])
+                    ->latest('date')
+                    ->latest('id'),
+            ),
         ]);
     }
 

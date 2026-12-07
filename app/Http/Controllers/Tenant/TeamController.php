@@ -31,7 +31,7 @@ class TeamController extends Controller
     public function index(): View
     {
         return view('company-structure.teams.index', [
-            'teams' => Team::query()->latest('id')->paginate(15)->withQueryString(),
+            'teams' => $this->paginateClientSide(Team::query()->latest('id')),
             'companies' => Company::query()->where('status', 1)->orderBy('name')->get(),
         ]);
     }

@@ -20,11 +20,9 @@ class LeaveAccountController extends Controller
 
     public function index(): View
     {
-        $accounts = LeaveAccount::query()
-            ->with('user')
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $accounts = $this->paginateClientSide(
+            LeaveAccount::query()->with('user')->latest('id'),
+        );
 
         $latestDetails = LeaveAccountDetail::query()
             ->with('leave_type')

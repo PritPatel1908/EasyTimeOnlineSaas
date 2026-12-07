@@ -56,7 +56,7 @@ class ApprovalFlowController extends Controller
         }
 
         return view('employee-structure.approval-flows.index', [
-            'approvalFlows' => $query->paginate(15)->withQueryString(),
+            'approvalFlows' => $this->paginateClientSide($query),
             'status' => $status,
         ]);
     }

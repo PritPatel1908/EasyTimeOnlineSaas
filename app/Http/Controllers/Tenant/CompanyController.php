@@ -29,10 +29,9 @@ class CompanyController extends Controller
 {
     public function index(): View
     {
-        $companies = Company::query()
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+        $companies = $this->paginateClientSide(
+            Company::query()->latest('id'),
+        );
 
         $locations = Location::query()->where('status', 1)->orderBy('name')->get();
 

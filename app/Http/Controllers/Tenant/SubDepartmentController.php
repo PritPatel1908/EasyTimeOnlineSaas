@@ -31,7 +31,7 @@ class SubDepartmentController extends Controller
     public function index(): View
     {
         return view('company-structure.sub-departments.index', [
-            'subDepartments' => SubDepartment::query()->latest('id')->paginate(15)->withQueryString(),
+            'subDepartments' => $this->paginateClientSide(SubDepartment::query()->latest('id')),
         ]);
     }
 

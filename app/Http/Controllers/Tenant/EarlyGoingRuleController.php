@@ -28,10 +28,9 @@ class EarlyGoingRuleController extends Controller
     public function index(): View
     {
         return view('time-management.early-going-rules.index', [
-            'earlyGoingRules' => EarlyGoingRule::query()
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+            'earlyGoingRules' => $this->paginateClientSide(
+                EarlyGoingRule::query()->latest('id'),
+            ),
         ]);
     }
 

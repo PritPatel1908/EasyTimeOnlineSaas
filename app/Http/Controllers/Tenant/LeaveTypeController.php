@@ -28,7 +28,7 @@ class LeaveTypeController extends Controller
     public function index(): View
     {
         return view('employee-structure.leave-types.index', [
-            'leaveTypes' => LeaveType::query()->with('location')->latest('id')->paginate(15)->withQueryString(),
+            'leaveTypes' => $this->paginateClientSide(LeaveType::query()->with('location')->latest('id')),
         ]);
     }
 

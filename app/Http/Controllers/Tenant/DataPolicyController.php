@@ -52,7 +52,7 @@ class DataPolicyController extends Controller
     public function index(): View
     {
         return view('company-structure.data-policies.index', [
-            'dataPolicies' => DataPolicy::query()->latest('id')->paginate(15)->withQueryString(),
+            'dataPolicies' => $this->paginateClientSide(DataPolicy::query()->latest('id')),
         ]);
     }
 

@@ -99,13 +99,11 @@ class RolePermissionController extends Controller
     public function index(): View
     {
         return view('tenant.roles-permissions.index', [
-            'roles' => Role::query()
+            'roles' => $this->paginateClientSide(Role::query()
                 ->where('guard_name', 'tenant')
                 ->withCount('users')
                 ->with('permissions:id,name')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
+                ->latest('id')),
         ]);
     }
 
