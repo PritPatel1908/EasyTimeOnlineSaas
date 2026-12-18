@@ -160,6 +160,8 @@ Template Name: Smarthr - Bootstrap Admin Template
 			search.className = 'gridjs-search';
 			var searchTokens = document.createElement('div');
 			searchTokens.className = 'gridjs-search-tokens';
+			searchTokens.tabIndex = 0;
+			searchTokens.setAttribute('aria-label', 'Search terms, horizontally scrollable');
 			searchInput = document.createElement('input');
 			searchInput.type = 'text';
 			searchInput.placeholder = 'Search';

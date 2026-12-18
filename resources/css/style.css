@@ -25092,7 +25092,16 @@ table.datatable:has(+ .gridjs-datatable-wrapper) {
   max-width: calc(100% - 84px);
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   white-space: nowrap;
+}
+.gridjs-search-tokens::-webkit-scrollbar {
+  display: none;
+}
+.gridjs-search-tokens:focus-visible {
+  outline: 2px solid #F26522;
+  outline-offset: 2px;
 }
 .gridjs-search-token {
   display: inline-flex;
