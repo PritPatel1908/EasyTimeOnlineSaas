@@ -25068,31 +25068,83 @@ table.datatable:has(+ .gridjs-datatable-wrapper) {
 }
 
 .gridjs-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
   float: none;
   margin-left: auto;
+  width: min(100%, 360px);
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid #ededed;
+  border-radius: 5px;
+  background-color: #FFF;
+}
+.gridjs-search:focus-within {
+  border-color: #F26522;
+}
+.gridjs-search-tokens {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  max-width: calc(100% - 84px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+}
+.gridjs-search-token {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: #fff1e9;
+  color: #b94a12;
+  font-size: 13px;
+  line-height: 20px;
+}
+.gridjs-search-token > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gridjs-search-token-remove {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  line-height: 16px;
+  cursor: pointer;
 }
 @media (max-width: 767.98px) {
   .gridjs-search {
     margin: 0;
+    width: 100%;
   }
 }
 
 .gridjs-search-input {
-  width: 100%;
-  max-width: 260px;
-  height: 38px;
-  padding: 0 15px;
+  flex: 1 1 100px;
+  width: auto;
+  min-width: 80px;
+  max-width: none;
+  height: 28px;
+  padding: 0 4px;
   font-size: 14px;
   color: #111827;
-  background-color: #FFF;
-  border: 1px solid #ededed !important;
-  border-radius: 5px;
+  background-color: transparent;
+  border: 0 !important;
+  border-radius: 0;
 }
 .gridjs-search-input::placeholder {
   color: #6B7280;
 }
 .gridjs-search-input:focus {
-  border-color: #F26522;
   box-shadow: none;
   outline: none;
 }
@@ -25335,6 +25387,14 @@ td.gridjs-message {
   background-color: var(--white-color);
   border-color: var(--border-color) !important;
   color: #D8DFEE;
+}
+[data-theme=dark] .gridjs-search {
+  background-color: var(--white-color);
+  border-color: var(--border-color);
+}
+[data-theme=dark] .gridjs-search-token {
+  background-color: rgba(242, 101, 34, 0.18);
+  color: #ff9a68;
 }
 [data-theme=dark] .gridjs-search-input::placeholder {
   color: #6B7280;

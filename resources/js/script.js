@@ -124,7 +124,7 @@ Template Name: Smarthr - Bootstrap Admin Template
 		});
 
 		var state = {
-			keyword: '',
+			searchTerms: [],
 			sortIndex: -1,
 			sortDir: 1, // 1 = asc, -1 = desc
 			page: 0
@@ -158,10 +158,14 @@ Template Name: Smarthr - Bootstrap Admin Template
 		if (table.dataset.searchable !== 'false') {
 			var search = document.createElement('div');
 			search.className = 'gridjs-search';
+			var searchTokens = document.createElement('div');
+			searchTokens.className = 'gridjs-search-tokens';
 			searchInput = document.createElement('input');
-			searchInput.type = 'search';
+			searchInput.type = 'text';
 			searchInput.placeholder = 'Search';
 			searchInput.className = 'gridjs-input gridjs-search-input';
+			searchInput.setAttribute('aria-label', 'Search table. Separate multiple terms with commas.');
+			search.appendChild(searchTokens);
 			search.appendChild(searchInput);
 			head.appendChild(search);
 		}
@@ -228,10 +232,65 @@ Template Name: Smarthr - Bootstrap Admin Template
 		table.style.display = 'none';
 
 		if (searchInput) {
+			function renderSearchTokens() {
+				searchTokens.innerHTML = '';
+				state.searchTerms.forEach(function (term, index) {
+					var token = document.createElement('span');
+					token.className = 'gridjs-search-token';
+
+					var label = document.createElement('span');
+					label.textContent = term;
+					token.appendChild(label);
+
+					var removeButton = document.createElement('button');
+					removeButton.type = 'button';
+					removeButton.className = 'gridjs-search-token-remove';
+					removeButton.textContent = '\u00d7';
+					removeButton.setAttribute('aria-label', 'Remove search term ' + term);
+					removeButton.addEventListener('click', function () {
+						state.searchTerms.splice(index, 1);
+						renderSearchTokens();
+						state.page = 0;
+						render();
+						searchInput.focus();
+					});
+					token.appendChild(removeButton);
+					searchTokens.appendChild(token);
+				});
+				searchTokens.scrollLeft = searchTokens.scrollWidth;
+			}
+
+			function commitSearchTerm(term) {
+				var normalizedTerm = term.trim();
+				if (normalizedTerm) state.searchTerms.push(normalizedTerm);
+			}
+
 			searchInput.addEventListener('input', function () {
-				state.keyword = searchInput.value;
+				var inputTerms = searchInput.value.split(',');
+				if (inputTerms.length > 1) {
+					inputTerms.slice(0, -1).forEach(commitSearchTerm);
+					searchInput.value = inputTerms[inputTerms.length - 1].replace(/^\s+/, '');
+					renderSearchTokens();
+				}
 				state.page = 0;
 				render();
+			});
+
+			searchInput.addEventListener('keydown', function (event) {
+				if (event.key === 'Enter' && searchInput.value.trim()) {
+					event.preventDefault();
+					commitSearchTerm(searchInput.value);
+					searchInput.value = '';
+					renderSearchTokens();
+					state.page = 0;
+					render();
+				} else if (event.key === 'Backspace' && !searchInput.value && state.searchTerms.length) {
+					var lastTerm = state.searchTerms.pop();
+					searchInput.value = lastTerm;
+					renderSearchTokens();
+					state.page = 0;
+					render();
+				}
 			});
 		}
 
@@ -243,12 +302,20 @@ Template Name: Smarthr - Bootstrap Admin Template
 
 		function getFilteredSortedRows() {
 			var result = rows;
-			if (state.keyword) {
-				var needle = state.keyword.toLowerCase();
+			var searchTerms = state.searchTerms.slice();
+			if (searchInput && searchInput.value.trim()) {
+				searchTerms.push(searchInput.value.trim());
+			}
+			if (searchTerms.length) {
+				var needles = searchTerms.map(function (term) {
+					return term.toLowerCase();
+				});
 				result = result.filter(function (row) {
-					return row.some(function (cellHtml) {
-						var text = cellHtml.replace(/<[^>]*>/g, '').toLowerCase();
-						return text.indexOf(needle) !== -1;
+					return needles.some(function (needle) {
+						return row.some(function (cellHtml) {
+							var text = cellHtml.replace(/<[^>]*>/g, '').toLowerCase();
+							return text.indexOf(needle) !== -1;
+						});
 					});
 				});
 			}
