@@ -28,6 +28,7 @@ use App\Models\Tenant\ShiftMuster;
 use App\Models\Tenant\Team;
 use App\Models\Tenant\Unit;
 use App\Models\Tenant\User;
+use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
 use App\Support\TenantPermissions;
 use Illuminate\Contracts\View\View;
@@ -449,6 +450,54 @@ class DashboardController extends Controller
         }
         $canApprovePendingRequests = TenantPermissions::userCan('PendingRequest', 'read')
             && TenantPermissions::userCan('PendingRequest', 'approve');
+        $requestCategories = [
+            'pending' => [
+                'label' => 'Pending',
+                'permission' => 'PendingRequest',
+                'route' => 'tenant.requests.pending.index',
+                'color' => 'warning',
+            ],
+            'approved' => [
+                'label' => 'Approved',
+                'permission' => 'ApprovedRequest',
+                'route' => 'tenant.requests.approved.index',
+                'color' => 'success',
+            ],
+            'upcoming' => [
+                'label' => 'Upcoming',
+                'permission' => 'UpcomingRequest',
+                'route' => 'tenant.requests.upcoming.index',
+                'color' => 'info',
+            ],
+            'rejected' => [
+                'label' => 'Rejected',
+                'permission' => 'RejectedRequest',
+                'route' => 'tenant.requests.rejected.index',
+                'color' => 'danger',
+            ],
+            'cancelled' => [
+                'label' => 'Cancelled',
+                'permission' => 'CancelledRequest',
+                'route' => 'tenant.requests.cancelled.index',
+                'color' => 'secondary',
+            ],
+        ];
+        $visibleRequestCategories = array_filter(
+            $requestCategories,
+            static fn (array $category): bool => TenantPermissions::userCan($category['permission'], 'read'),
+        );
+        $requestDashboardSummary = app(DashboardRequestSummary::class)->forUser(
+            (int) Auth::guard('tenant')->id(),
+            array_keys($visibleRequestCategories),
+        );
+        $requestDashboardSummary['categories'] = array_map(
+            static fn (string $status, array $category): array => [
+                ...$category,
+                'count' => $requestDashboardSummary['counts'][$status] ?? 0,
+            ],
+            array_keys($visibleRequestCategories),
+            array_values($visibleRequestCategories),
+        );
         $applicationModules = array_values(array_filter([
             [
                 'label' => 'Leave Application',
@@ -592,6 +641,7 @@ class DashboardController extends Controller
             'pendingApprovalCount' => $canApprovePendingRequests
                 ? PendingApprovalQuery::forUser((int) Auth::guard('tenant')->id())->count()
                 : null,
+            'requestDashboardSummary' => $requestDashboardSummary,
             'applicationModules' => $applicationModules,
             'structureSections' => $structureSections,
             'userCount' => $userCount,

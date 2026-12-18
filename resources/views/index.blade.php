@@ -1117,6 +1117,126 @@
 
         <div class="row" id="dashboard-widget-grid" data-dashboard-layout-user="{{ $currentUserId }}">
 
+            @if (count($requestDashboardSummary['categories']) > 0)
+                <div class="d-flex"
+                    data-dashboard-widget="request-overview"
+                    data-dashboard-widget-label="Request Overview"
+                    data-dashboard-widget-locked="false"
+                    data-dashboard-widget-width="12">
+                    <div class="card flex-fill">
+                        <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                            <div class="dashboard-widget-position-controls">
+                                <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                    data-dashboard-drag-handle aria-label="Move Request Overview section"
+                                    title="Drag to move">
+                                    <i class="ti ti-grip-vertical"></i>
+                                </button>
+                                <button type="button" class="btn btn-white border btn-sm"
+                                    data-dashboard-widget-lock aria-label="Lock Request Overview position"
+                                    aria-pressed="false" title="Lock position">
+                                    <i class="ti ti-lock-open"></i>
+                                </button>
+                            </div>
+                            <h5 class="mb-2">Request Overview</h5>
+                            <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                                <div class="dashboard-widget-width-select-container">
+                                    <select class="form-control select2 dashboard-widget-width-select"
+                                        data-dashboard-width-select aria-label="Request Overview card width">
+                                        <option value="12" selected>1/1</option>
+                                        <option value="6">1/2</option>
+                                        <option value="4">1/3</option>
+                                        <option value="auto">Auto</option>
+                                        <option value="custom">Custom</option>
+                                    </select>
+                                    <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                        data-dashboard-custom-width-input min="1" max="12" step="1" value="12" required hidden
+                                        aria-label="Custom Request Overview width in columns"
+                                        title="Enter 1 to 12 columns">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap mb-3">
+                                <p class="text-muted mb-0">Request totals and the latest activity available to you.</p>
+                            </div>
+                            <div class="row g-3">
+                                @foreach ($requestDashboardSummary['categories'] as $category)
+                                    <div class="col-6 col-md">
+                                        <a href="{{ route($category['route'], ['tenant' => tenant('id')]) }}"
+                                            class="d-block h-100 border rounded p-3 text-center text-hover-primary">
+                                            <span class="text-muted d-block mb-2">{{ $category['label'] }}</span>
+                                            <span class="fs-24 fw-bold text-{{ $category['color'] }}">{{ $category['count'] }}</span>
+                                        </a>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="mt-4">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <h6 class="mb-0">Latest Requests</h6>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="text-muted fs-13">{{ count($requestDashboardSummary['latest']) }} items</span>
+                                        @if (count($requestDashboardSummary['latest']) > 1)
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-white border btn-sm"
+                                                    data-bs-target="#request-overview-latest" data-bs-slide="prev"
+                                                    aria-label="Previous latest request">
+                                                    <i class="ti ti-chevron-left"></i>
+                                                </button>
+                                                <button type="button" class="btn btn-white border btn-sm"
+                                                    data-bs-target="#request-overview-latest" data-bs-slide="next"
+                                                    aria-label="Next latest request">
+                                                    <i class="ti ti-chevron-right"></i>
+                                                </button>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                                @if (count($requestDashboardSummary['latest']) > 0)
+                                    <div id="request-overview-latest"
+                                        class="carousel slide"
+                                        aria-label="Latest requests"
+                                        data-bs-ride="carousel"
+                                        data-bs-interval="5000"
+                                        data-bs-pause="hover">
+                                        <div class="carousel-inner">
+                                            @foreach ($requestDashboardSummary['latest'] as $requestItem)
+                                                <div class="carousel-item @if ($loop->first) active @endif">
+                                                    <div class="d-flex align-items-center justify-content-between gap-2 border-bottom py-2">
+                                                        <div class="d-flex align-items-center overflow-hidden">
+                                                            <span class="avatar avatar-md rounded-circle bg-light text-muted me-2 flex-shrink-0">
+                                                                <i class="ti ti-user fs-16"></i>
+                                                            </span>
+                                                            <div class="overflow-hidden">
+                                                                <h6 class="text-truncate mb-1 fs-14 fw-medium"
+                                                                    title="{{ $requestItem['employees'] }}">{{ $requestItem['employees'] }}</h6>
+                                                                <p class="fs-13 mb-0 text-muted text-truncate">
+                                                                    {{ $requestItem['requestType'] }} <span class="mx-1">&middot;</span>{{ $requestItem['date'] }}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span class="badge badge-soft-{{ match ($requestItem['status']) {
+                                                            'approved' => 'success',
+                                                            'upcoming' => 'info',
+                                                            'rejected' => 'danger',
+                                                            'cancelled' => 'secondary',
+                                                            default => 'warning',
+                                                        } }} flex-shrink-0">{{ ucfirst($requestItem['status']) }}</span>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="py-3">
+                                        <p class="text-center text-muted py-4 mb-0">No requests found.</p>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <!-- Widget Info -->
             <div class="d-flex widget-info-left"
                 data-dashboard-widget="overview"

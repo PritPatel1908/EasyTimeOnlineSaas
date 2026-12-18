@@ -19,6 +19,7 @@ use App\Models\Tenant\User;
 use App\Models\Tenant\WeekOffChangeApplication;
 use App\Services\Tenant\ApprovedApplicationEffectSnapshotService;
 use App\Services\Tenant\ApprovedRequestCancellationService;
+use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -35,6 +36,82 @@ use Tests\TestCase;
 
 class PendingApprovalModuleTest extends TestCase
 {
+    public function test_dashboard_request_summary_uses_active_and_upcoming_assignments_and_lists_employee(): void
+    {
+        $this->createApprovalTables();
+
+        try {
+            $this->createApplicationWithFlow();
+            DB::table('manual_punch_application_users')->insert([
+                'manual_punch_application_id' => 9,
+                'user_id' => 10,
+            ]);
+            $this->mockTenantUser(10);
+
+            $summary = app(DashboardRequestSummary::class)->forUser(
+                10,
+                ['pending', 'upcoming', 'approved', 'rejected', 'cancelled'],
+            );
+
+            $this->assertSame([
+                'pending' => 1,
+                'approved' => 0,
+                'upcoming' => 0,
+                'rejected' => 0,
+                'cancelled' => 0,
+            ], $summary['counts']);
+            $this->assertSame([
+                [
+                    'requestType' => 'Manual Punch Application',
+                    'employees' => 'Level One (A1)',
+                    'status' => 'pending',
+                    'date' => '—',
+                ],
+            ], $summary['latest']);
+
+            $upcomingSummary = app(DashboardRequestSummary::class)->forUser(11, ['upcoming']);
+            $this->assertSame(['upcoming' => 1], $upcomingSummary['counts']);
+            $this->assertSame('upcoming', $upcomingSummary['latest'][0]['status']);
+
+            for ($applicationId = 10; $applicationId <= 14; $applicationId++) {
+                $statusId = $applicationId + 91;
+                $detailId = $applicationId + 193;
+                DB::table('manual_punch_applications')->insert([
+                    'id' => $applicationId,
+                    'punch_type' => '1',
+                    'punch_date' => '2026-10-25',
+                    'punch_time' => '10:00:00',
+                ]);
+                DB::table('manual_punch_application_users')->insert([
+                    'manual_punch_application_id' => $applicationId,
+                    'user_id' => 10,
+                ]);
+                DB::table('approval_statuses')->insert([
+                    'id' => $statusId,
+                    'approvable_id' => $applicationId,
+                    'approvable_type' => ManualPunchApplication::class,
+                    'approval_status' => 'pending',
+                    'approval_flow_id' => 1,
+                ]);
+                DB::table('approval_status_details')->insert([
+                    'id' => $detailId,
+                    'level' => 1,
+                    'approval_status_id' => $statusId,
+                    'approval_flow_detail_id' => 20,
+                    'approval_status' => 'pending',
+                    'created_at' => now()->addSeconds($applicationId),
+                    'updated_at' => now()->addSeconds($applicationId),
+                ]);
+            }
+
+            $latestSummary = app(DashboardRequestSummary::class)->forUser(10, ['pending']);
+            $this->assertSame(6, $latestSummary['counts']['pending']);
+            $this->assertCount(5, $latestSummary['latest']);
+        } finally {
+            $this->dropApprovalTables();
+        }
+    }
+
     public function test_pending_page_only_lists_the_assigned_active_level_and_advances_all_levels(): void
     {
         $this->createApprovalTables();

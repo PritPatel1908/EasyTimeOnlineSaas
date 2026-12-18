@@ -103,6 +103,7 @@ class TenantDashboardTest extends TestCase
             $table->unsignedBigInteger('approval_flow_detail_id');
             $table->unsignedInteger('level');
             $table->string('approval_status');
+            $table->timestamps();
         });
 
         Schema::create('approval_flow_details', function (Blueprint $table) {
@@ -672,6 +673,8 @@ class TenantDashboardTest extends TestCase
         $this->assertSame(['Employee 3'], $response->getData()['birthdaysTomorrow']->pluck('name')->all());
         $this->assertTrue($response->getData()['canApprovePendingRequests']);
         $this->assertSame(0, $response->getData()['pendingApprovalCount']);
+        $this->assertCount(5, $response->getData()['requestDashboardSummary']['categories']);
+        $this->assertSame([], $response->getData()['requestDashboardSummary']['latest']);
         $this->assertCount(9, $response->getData()['applicationModules']);
         $this->assertSame(4, $response->getData()['attendanceCount']);
         $this->assertSame(8, $response->getData()['userCount']);
