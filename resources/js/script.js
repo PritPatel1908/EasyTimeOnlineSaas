@@ -1139,6 +1139,59 @@ Template Name: Smarthr - Bootstrap Admin Template
 		});
 	}
 
+	window.initializeNativeDatePickers = function (root) {
+		if (typeof window.flatpickr !== 'function') {
+			return;
+		}
+
+		var scope = root || document;
+		scope.querySelectorAll('input[type="date"]').forEach(function (input) {
+			if (input._flatpickr) {
+				return;
+			}
+
+			window.flatpickr(input, {
+				dateFormat: 'Y-m-d',
+				minDate: input.getAttribute('min') || undefined,
+				maxDate: input.getAttribute('max') || undefined
+			});
+		});
+
+		scope.querySelectorAll('input[type="datetime-local"]').forEach(function (input) {
+			if (input._flatpickr) {
+				return;
+			}
+
+			window.flatpickr(input, {
+				enableTime: true,
+				altInput: true,
+				altFormat: 'Y-m-d H:i',
+				dateFormat: 'Y-m-d\\TH:i',
+				minDate: input.getAttribute('min') || undefined,
+				maxDate: input.getAttribute('max') || undefined
+			});
+		});
+
+		scope.querySelectorAll('input[type="time"]').forEach(function (input) {
+			if (input._flatpickr) {
+				return;
+			}
+
+			window.flatpickr(input, {
+				enableTime: true,
+				noCalendar: true,
+				altInput: true,
+				altFormat: 'h:i K',
+				dateFormat: 'H:i:S',
+				time_24hr: false,
+				minTime: input.getAttribute('min') || undefined,
+				maxTime: input.getAttribute('max') || undefined
+			});
+		});
+	};
+
+	window.initializeNativeDatePickers();
+
 	if (document.querySelector('.stack-menu')) {
 		var activeTab = null;
 		document.querySelectorAll('.stack-menu .nav a').forEach(function (link) {

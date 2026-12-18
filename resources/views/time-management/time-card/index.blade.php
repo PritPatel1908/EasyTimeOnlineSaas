@@ -105,6 +105,25 @@
         let punchesRequest;
         let activeRequest;
 
+        function setDateValue(field, value) {
+            if (field._flatpickr) {
+                field._flatpickr.setDate(value, false);
+            } else {
+                field.value = value;
+            }
+        }
+
+        function setDateBounds(minDate, maxDate) {
+            [startDate, endDate].forEach(function (field) {
+                field.min = minDate;
+                field.max = maxDate;
+                if (field._flatpickr) {
+                    field._flatpickr.set('minDate', minDate);
+                    field._flatpickr.set('maxDate', maxDate);
+                }
+            });
+        }
+
         async function filterTimeCard() {
             if (activeRequest) {
                 activeRequest.abort();
@@ -176,12 +195,9 @@
                     const monthEndDay = new Date(selectedYear, currentMonth, 0).getDate();
                     const monthEnd = `${selectedYear}-${String(currentMonth).padStart(2, '0')}-${String(monthEndDay).padStart(2, '0')}`;
 
-                    startDate.min = `${selectedYear}-01-01`;
-                    startDate.max = `${selectedYear}-12-31`;
-                    endDate.min = `${selectedYear}-01-01`;
-                    endDate.max = `${selectedYear}-12-31`;
-                    startDate.value = monthStart;
-                    endDate.value = monthEnd;
+                    setDateBounds(`${selectedYear}-01-01`, `${selectedYear}-12-31`);
+                    setDateValue(startDate, monthStart);
+                    setDateValue(endDate, monthEnd);
                 }
                 form.requestSubmit();
             });
@@ -189,8 +205,9 @@
 
         document.getElementById('time_card_reset').addEventListener('click', function () {
             year.value = form.dataset.defaultYear;
-            startDate.value = form.dataset.defaultStartDate;
-            endDate.value = form.dataset.defaultEndDate;
+            setDateBounds(`${form.dataset.defaultYear}-01-01`, `${form.dataset.defaultYear}-12-31`);
+            setDateValue(startDate, form.dataset.defaultStartDate);
+            setDateValue(endDate, form.dataset.defaultEndDate);
             form.querySelector('[name="employee_id"]').value = form.dataset.defaultEmployee;
             form.requestSubmit();
         });
