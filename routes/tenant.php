@@ -38,6 +38,7 @@ use App\Http\Controllers\Tenant\UnitController;
 use App\Http\Controllers\Tenant\SubDepartmentController;
 use App\Http\Controllers\Tenant\DataPolicyController;
 use App\Http\Controllers\Tenant\LocationController;
+use App\Http\Controllers\Tenant\AnnouncementController;
 use App\Http\Controllers\Tenant\LeaveTypeController;
 use App\Http\Controllers\Tenant\LeaveAccountController;
 use App\Http\Controllers\Tenant\LeaveAccountDetailController;
@@ -1084,6 +1085,21 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                         ->middlewareFor('update', 'tenant.permission:Location,write')
                         ->middlewareFor('destroy', 'tenant.permission:Location,delete')
                         ->names('locations');
+                    Route::get('announcements/{announcement}/attachment', [AnnouncementController::class, 'downloadAttachment'])
+                        ->middleware('tenant.permission:Announcement,read')
+                        ->name('announcements.download-attachment');
+                    Route::get('announcements/create', [AnnouncementController::class, 'create'])
+                        ->middleware('tenant.permission:Announcement,create')
+                        ->name('announcements.create');
+                    Route::resource('announcements', AnnouncementController::class)
+                        ->except(['create'])
+                        ->middlewareFor('index', 'tenant.permission:Announcement,read')
+                        ->middlewareFor('show', 'tenant.permission:Announcement,read')
+                        ->middlewareFor('store', 'tenant.permission:Announcement,create')
+                        ->middlewareFor('edit', 'tenant.permission:Announcement,write')
+                        ->middlewareFor('update', 'tenant.permission:Announcement,write')
+                        ->middlewareFor('destroy', 'tenant.permission:Announcement,delete')
+                        ->names('announcements');
                     Route::get('areas/export', [AreaController::class, 'export'])
                         ->middleware('tenant.permission:Area,export')->name('areas.export');
                     Route::get('areas/import/sample', [AreaController::class, 'downloadImportSample'])

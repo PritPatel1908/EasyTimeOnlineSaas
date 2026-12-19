@@ -196,6 +196,10 @@
     <script src="{{URL::asset('build/js/custom-tom-select.js')}}?v={{ filemtime(public_path('build/js/custom-tom-select.js')) }}"></script>
 @endif
 
+@if (Route::is(['tenant.company-structure.announcements.create', 'tenant.company-structure.announcements.edit']))
+    <script src="{{ URL::asset('build/js/custom-tom-select.js') }}?v={{ filemtime(public_path('build/js/custom-tom-select.js')) }}"></script>
+@endif
+
 @if (Route::is([
     'tenant.settings.show',
     'tenant.*.tenant.settings.show',

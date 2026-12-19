@@ -3,6 +3,7 @@
 @php
 	$companyStructureActive = request()->is('company-structure/*');
 	$locationsActive = request()->is('company-structure/locations*');
+	$announcementsActive = request()->is('company-structure/announcements*');
 	$areasActive = request()->is('company-structure/areas*');
 	$machinesActive = request()->is('company-structure/machines*');
 	$departmentsActive = request()->is('company-structure/departments*');
@@ -73,6 +74,7 @@
 	$canViewCompanyStructure =
 		\App\Support\TenantPermissions::userCan('Company', 'read') ||
 		\App\Support\TenantPermissions::userCan('Location', 'read') ||
+		\App\Support\TenantPermissions::userCan('Announcement', 'read') ||
 		\App\Support\TenantPermissions::userCan('Department', 'read') ||
 		\App\Support\TenantPermissions::userCan('SubDepartment', 'read') ||
 		\App\Support\TenantPermissions::userCan('Unit', 'read') ||
@@ -225,6 +227,9 @@
 								@endif
 								@if (\App\Support\TenantPermissions::userCan('Location', 'read'))<li><a href="{{url('company-structure/locations')}}"
 										class="{{ $locationsActive ? 'active' : '' }}">Locations</a></li>
+								@endif
+								@if (\App\Support\TenantPermissions::userCan('Announcement', 'read'))<li><a href="{{url('company-structure/announcements')}}"
+										class="{{ $announcementsActive ? 'active' : '' }}">Announcements</a></li>
 								@endif
 																@if (\App\Support\TenantPermissions::userCan('Department', 'read'))<li><a href="{{url('company-structure/departments')}}"
 										class="{{ $departmentsActive ? 'active' : '' }}">Departments</a></li>
@@ -771,6 +776,9 @@ class="{{ Request::is('company-structure/companies*') ? 'active' : '' }}">Compan
 @endif
 @if (\App\Support\TenantPermissions::userCan('Location', 'read'))<li><a href="{{url('company-structure/locations')}}"
 class="{{ $locationsActive ? 'active' : '' }}">Locations</a></li>
+@endif
+@if (\App\Support\TenantPermissions::userCan('Announcement', 'read'))<li><a href="{{url('company-structure/announcements')}}"
+class="{{ $announcementsActive ? 'active' : '' }}">Announcements</a></li>
 @endif
 @if (\App\Support\TenantPermissions::userCan('Department', 'read'))<li><a href="{{url('company-structure/departments')}}"
 class="{{ $departmentsActive ? 'active' : '' }}">Departments</a></li>

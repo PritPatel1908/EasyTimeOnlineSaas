@@ -158,6 +158,7 @@
 					$canViewCompanyStructure =
 						\App\Support\TenantPermissions::userCan('Company', 'read') ||
 						\App\Support\TenantPermissions::userCan('Location', 'read') ||
+						\App\Support\TenantPermissions::userCan('Announcement', 'read') ||
 						\App\Support\TenantPermissions::userCan('Department', 'read') ||
 						\App\Support\TenantPermissions::userCan('SubDepartment', 'read') ||
 						\App\Support\TenantPermissions::userCan('Unit', 'read') ||
@@ -178,6 +179,8 @@
 								class="{{ Request::is('company-structure/companies*') ? 'active' : '' }}">Companies</a></li>@endif
 						@if (\App\Support\TenantPermissions::userCan('Location', 'read'))<li><a href="{{url('company-structure/locations')}}"
 								class="{{ Request::is('company-structure/locations') ? 'active' : '' }}">Locations</a></li>@endif
+						@if (\App\Support\TenantPermissions::userCan('Announcement', 'read'))<li><a href="{{url('company-structure/announcements')}}"
+								class="{{ Request::is('company-structure/announcements*') ? 'active' : '' }}">Announcements</a></li>@endif
 						@if (\App\Support\TenantPermissions::userCan('Department', 'read'))<li><a href="{{url('company-structure/departments')}}"
 								class="{{ Request::is('company-structure/departments') ? 'active' : '' }}">Departments</a></li>@endif
 						@if (\App\Support\TenantPermissions::userCan('SubDepartment', 'read'))<li><a href="{{url('company-structure/sub-departments')}}"
