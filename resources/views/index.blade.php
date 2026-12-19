@@ -1519,7 +1519,9 @@
                             <section class="attendance-hours-attendance"
                                 aria-label="Today's attendance hours for {{ $currentUserName }}">
                                 <h6 class="fw-medium text-gray-5 mb-1">Attendance</h6>
-                                <h4 class="mb-0">{{ now()->format('h:i A, d M Y') }}</h4>
+                                <h4 class="mb-0" data-attendance-clock
+                                    data-timestamp="{{ now()->timestamp }}"
+                                    data-timezone="{{ config('app.timezone') }}">{{ now()->format('h:i:s A, d M Y') }}</h4>
                                 <div class="attendance-hours-ring"
                                     style="--attendance-progress: {{ number_format($currentUserAttendanceProgress, 2, '.', '') }}%">
                                     <div class="attendance-hours-ring-content">
@@ -3813,6 +3815,38 @@
     @push('scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
+                var attendanceClock = document.querySelector('[data-attendance-clock]');
+                if (attendanceClock) {
+                    var serverTime = Number(attendanceClock.dataset.timestamp) * 1000;
+                    var clockStartedAt = Date.now();
+                    var attendanceTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+                        timeZone: attendanceClock.dataset.timezone,
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: true,
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric'
+                    });
+                    var updateAttendanceClock = function () {
+                        var parts = attendanceTimeFormatter.formatToParts(
+                            new Date(serverTime + Date.now() - clockStartedAt)
+                        );
+                        var formattedParts = {};
+                        parts.forEach(function (part) {
+                            formattedParts[part.type] = part.value;
+                        });
+                        attendanceClock.textContent = formattedParts.hour + ':'
+                            + formattedParts.minute + ':' + formattedParts.second + ' '
+                            + formattedParts.dayPeriod.toUpperCase() + ', '
+                            + formattedParts.day + ' ' + formattedParts.month + ' '
+                            + formattedParts.year;
+                    };
+                    updateAttendanceClock();
+                    window.setInterval(updateAttendanceClock, 1000);
+                }
+
                 document.querySelectorAll('[data-dashboard-resizable-card]').forEach(function (widget) {
                     if (widget.closest('#dashboard-widget-grid-tertiary')) {
                         return;
