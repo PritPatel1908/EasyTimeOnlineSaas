@@ -10,7 +10,30 @@ Template Name: Smarthr - Bootstrap Admin Template
 	var wrapper = document.querySelector('.main-wrapper');
 	var slimScrolls = document.querySelectorAll('.slimscroll');
 	var pageWrapper = document.querySelector('.page-wrapper');
+	var sidebarScrollElement = null;
+	var sidebarScrollStorageKey = 'easytime-sidebar-scroll-top';
 	feather.replace();
+
+	function saveSidebarScrollPosition() {
+		if (sidebarScrollElement) {
+			window.sessionStorage.setItem(sidebarScrollStorageKey, String(sidebarScrollElement.scrollTop));
+		}
+	}
+
+	function restoreSidebarScrollPosition(scrollTop) {
+		if (sidebarScrollElement) {
+			sidebarScrollElement.scrollTop = Math.max(0, scrollTop);
+			saveSidebarScrollPosition();
+		}
+	}
+
+	function preserveSidebarScrollPosition(callback) {
+		var scrollTop = sidebarScrollElement ? sidebarScrollElement.scrollTop : 0;
+		callback();
+		window.requestAnimationFrame(function () {
+			restoreSidebarScrollPosition(scrollTop);
+		});
+	}
 
 	document.querySelectorAll('[id$="-status-alert"]').forEach(function (alert) {
 		var pageHeading = alert.closest('.content') && alert.closest('.content').querySelector('.page-breadcrumb');
@@ -31,12 +54,14 @@ Template Name: Smarthr - Bootstrap Admin Template
 
 	document.addEventListener('click', function (e) {
 		if (e.target.closest('#mobile_btn')) {
-			if (wrapper) wrapper.classList.toggle('slide-nav');
-			var overlay = document.querySelector('.sidebar-overlay');
-			if (overlay) overlay.classList.toggle('opened');
-			document.documentElement.classList.add('menu-opened');
-			var taskWindow = document.getElementById('task_window');
-			if (taskWindow) taskWindow.classList.remove('opened');
+			preserveSidebarScrollPosition(function () {
+				if (wrapper) wrapper.classList.toggle('slide-nav');
+				var overlay = document.querySelector('.sidebar-overlay');
+				if (overlay) overlay.classList.toggle('opened');
+				document.documentElement.classList.add('menu-opened');
+				var taskWindow = document.getElementById('task_window');
+				if (taskWindow) taskWindow.classList.remove('opened');
+			});
 			return false;
 		}
 	});
@@ -44,12 +69,14 @@ Template Name: Smarthr - Bootstrap Admin Template
 	document.addEventListener('click', function (e) {
 		var overlay = e.target.closest('.sidebar-overlay');
 		if (overlay) {
-			document.documentElement.classList.remove('menu-opened');
-			overlay.classList.remove('opened');
-			if (wrapper) wrapper.classList.remove('slide-nav');
-			overlay.classList.remove('opened');
-			var taskWindow = document.getElementById('task_window');
-			if (taskWindow) taskWindow.classList.remove('opened');
+			preserveSidebarScrollPosition(function () {
+				document.documentElement.classList.remove('menu-opened');
+				overlay.classList.remove('opened');
+				if (wrapper) wrapper.classList.remove('slide-nav');
+				overlay.classList.remove('opened');
+				var taskWindow = document.getElementById('task_window');
+				if (taskWindow) taskWindow.classList.remove('opened');
+			});
 		}
 	});
 
@@ -784,6 +811,20 @@ Template Name: Smarthr - Bootstrap Admin Template
 	}
 	colinit();
 
+	var sidebarInner = document.querySelector('#sidebar .sidebar-inner');
+	if (sidebarInner) {
+		sidebarScrollElement = sidebarInner.querySelector('.simplebar-content-wrapper') || sidebarInner;
+		sidebarScrollElement.addEventListener('scroll', saveSidebarScrollPosition, { passive: true });
+		window.addEventListener('pagehide', saveSidebarScrollPosition);
+
+		var savedSidebarScrollTop = Number(window.sessionStorage.getItem(sidebarScrollStorageKey));
+		if (Number.isFinite(savedSidebarScrollTop) && savedSidebarScrollTop > 0) {
+			window.requestAnimationFrame(function () {
+				restoreSidebarScrollPosition(savedSidebarScrollTop);
+			});
+		}
+	}
+
 	// Table Responsive
 
 	setTimeout(function () {
@@ -861,25 +902,27 @@ Template Name: Smarthr - Bootstrap Admin Template
 	document.addEventListener('click', function (e) {
 		var toggleBtn = e.target.closest('#toggle_btn');
 		if (toggleBtn) {
-			if (document.body.classList.contains('mini-sidebar')) {
-				document.body.classList.remove('mini-sidebar');
-				toggleBtn.classList.add('active');
-				localStorage.setItem('screenModeNightTokenState', 'night');
-				setTimeout(function () {
+			preserveSidebarScrollPosition(function () {
+				if (document.body.classList.contains('mini-sidebar')) {
 					document.body.classList.remove('mini-sidebar');
-					var headerLeft = document.querySelector('.header-left');
-					if (headerLeft) headerLeft.classList.add('active');
-				}, 100);
-			} else {
-				document.body.classList.add('mini-sidebar');
-				toggleBtn.classList.remove('active');
-				localStorage.removeItem('screenModeNightTokenState');
-				setTimeout(function () {
+					toggleBtn.classList.add('active');
+					localStorage.setItem('screenModeNightTokenState', 'night');
+					setTimeout(function () {
+						document.body.classList.remove('mini-sidebar');
+						var headerLeft = document.querySelector('.header-left');
+						if (headerLeft) headerLeft.classList.add('active');
+					}, 100);
+				} else {
 					document.body.classList.add('mini-sidebar');
-					var headerLeft = document.querySelector('.header-left');
-					if (headerLeft) headerLeft.classList.remove('active');
-				}, 100);
-			}
+					toggleBtn.classList.remove('active');
+					localStorage.removeItem('screenModeNightTokenState');
+					setTimeout(function () {
+						document.body.classList.add('mini-sidebar');
+						var headerLeft = document.querySelector('.header-left');
+						if (headerLeft) headerLeft.classList.remove('active');
+					}, 100);
+				}
+			});
 			return false;
 		}
 	});
