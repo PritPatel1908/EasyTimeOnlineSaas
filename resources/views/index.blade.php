@@ -925,10 +925,54 @@
     }
 
     @media (max-width: 767.98px) {
+        #dashboard-widget-grid,
+        #dashboard-widget-grid-secondary,
+        #dashboard-widget-grid-tertiary,
+        #dashboard-employee-overtime {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
         #dashboard-widget-grid > *,
         #dashboard-widget-grid-secondary > *,
-        #dashboard-widget-grid-tertiary > * {
+        #dashboard-widget-grid-tertiary > *,
+        #dashboard-employee-overtime > * {
             grid-column: 1 / -1 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+
+        [data-dashboard-resizable-card] {
+            flex: 0 0 100% !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+
+        .dashboard-widget-width-select-container {
+            display: none !important;
+        }
+
+        .card-header.dashboard-widget-positioned-header {
+            flex-wrap: wrap;
+        }
+
+        .dashboard-widget-position-controls {
+            position: static;
+            width: 100%;
+            justify-content: flex-end;
+            margin-bottom: 8px;
+        }
+
+        .card-header.dashboard-widget-positioned-header .dashboard-widget-position-controls {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            width: auto;
+            margin-bottom: 0;
+        }
+
+        .dashboard-widget-positioned-header > h5 {
+            flex-basis: 100%;
+            max-width: calc(100% - 78px);
         }
 
         .dashboard-widget-header-controls {
@@ -3795,14 +3839,14 @@
                         widget.dataset.dashboardWidgetWidth = width;
                         widget.dataset.dashboardWidgetWidthMode = isCustomWidth ? 'custom' : 'preset';
                         if (width === 'auto') {
-                            widget.style.setProperty('flex', '1 0 0%', 'important');
-                            widget.style.setProperty('width', '100%', 'important');
-                            widget.style.setProperty('max-width', '100%', 'important');
+                            widget.style.setProperty('flex', '1 0 0%');
+                            widget.style.setProperty('width', '100%');
+                            widget.style.setProperty('max-width', '100%');
                         } else {
                             var cardWidth = (Number(width) / 12 * 100) + '%';
-                            widget.style.setProperty('flex', '0 0 ' + cardWidth, 'important');
-                            widget.style.setProperty('width', cardWidth, 'important');
-                            widget.style.setProperty('max-width', cardWidth, 'important');
+                            widget.style.setProperty('flex', '0 0 ' + cardWidth);
+                            widget.style.setProperty('width', cardWidth);
+                            widget.style.setProperty('max-width', cardWidth);
                         }
                         Array.prototype.slice.call(widget.classList).forEach(function (className) {
                             if (/^col-(?:xxl|xl)(?:-\d+)?$/.test(className)) {
