@@ -4,15 +4,15 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Models\Tenant\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use App\Services\Tenant\BirthdayQuoteService;
 use App\Services\Tenant\BirthdayWishService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class TenantDashboardTest extends TestCase
@@ -215,6 +215,41 @@ class TenantDashboardTest extends TestCase
         DB::table('departments')->insert([
             ['id' => 1, 'name' => 'HR'],
             ['id' => 2, 'name' => 'Engineering'],
+        ]);
+        $expiredDate = today()->subDay()->toDateTimeString();
+        DB::table('announcements')->insert([
+            [
+                'id' => 1,
+                'message' => 'Expired announcement still appears',
+                'from_date' => $expiredDate,
+                'to_date' => $expiredDate,
+                'user_id' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => 2,
+                'message' => 'Announcement ends today',
+                'from_date' => today()->startOfDay()->toDateTimeString(),
+                'to_date' => today()->endOfDay()->toDateTimeString(),
+                'user_id' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+        DB::table('announcement_department')->insert([
+            [
+                'announcement_id' => 1,
+                'department_id' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'announcement_id' => 2,
+                'department_id' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ]);
         foreach ([
             'sub_departments',
@@ -520,7 +555,10 @@ class TenantDashboardTest extends TestCase
 
         $this->assertSame('index', $response->name());
         $this->assertTrue($response->getData()['canViewAnnouncements']);
-        $this->assertTrue($response->getData()['dashboardAnnouncementGroups']->isEmpty());
+        $announcementEntries = $response->getData()['dashboardAnnouncementGroups']->get('HR');
+        $this->assertCount(1, $announcementEntries);
+        $this->assertSame('Announcement ends today', $announcementEntries[0]['announcement']->message);
+        $this->assertSame('Active', $announcementEntries[0]['status']);
         $this->assertSame(['Employee 2'], $response->getData()['birthdaysToday']->pluck('name')->all());
         $this->assertSame(['Employee 3'], $response->getData()['birthdaysTomorrow']->pluck('name')->all());
         $this->assertSame('Designations', $response->getData()['birthdaysToday']->first()['designation']);

@@ -80,6 +80,7 @@ class AnnouncementModuleTest extends TestCase
             'tenant.company-structure.announcements.destroy' => 'tenant.permission:Announcement,delete',
             'tenant.company-structure.announcements.download-attachment' => 'tenant.permission:Announcement,read',
             'tenant.company-structure.announcements.preview-attachment' => 'tenant.permission:Announcement,read',
+            'tenant.company-structure.announcements.dashboard-modal' => 'tenant.permission:Announcement,read',
         ];
 
         foreach ($expectedMiddleware as $routeName => $middleware) {
@@ -122,6 +123,7 @@ class AnnouncementModuleTest extends TestCase
         $this->assertStringContainsString('Department Assignment', $html);
         $this->assertStringContainsString('Announcement Message', $html);
         $this->assertStringContainsString('Attachment', $html);
+        $this->assertSame(2, substr_count($html, 'type="datetime-local"'));
     }
 
     public function test_store_update_and_delete_sync_departments_and_private_attachment(): void
@@ -132,8 +134,8 @@ class AnnouncementModuleTest extends TestCase
             '/company-structure/announcements',
             'POST',
             [
-                'from_date' => '2026-03-01',
-                'to_date' => '2026-03-10',
+                'from_date' => '2026-03-01T09:30:15',
+                'to_date' => '2026-03-10T18:45:00',
                 'department_ids' => [10, 20],
                 'message' => 'Office maintenance notice',
             ],
@@ -147,6 +149,8 @@ class AnnouncementModuleTest extends TestCase
         $this->assertSame(302, $storeResponse->getStatusCode());
         $this->assertNotNull($announcement);
         $this->assertSame('Office maintenance notice', $announcement->message);
+        $this->assertSame('2026-03-01 09:30:15', $announcement->from_date);
+        $this->assertSame('2026-03-10 18:45:00', $announcement->to_date);
         $this->assertCount(2, DB::table('announcement_department')->where('announcement_id', $announcement->id)->get());
         Storage::disk('local')->assertExists($announcement->attachment);
 
@@ -196,6 +200,8 @@ class AnnouncementModuleTest extends TestCase
 
         $this->assertSame(302, $updateResponse->getStatusCode());
         $this->assertSame('Updated notice', DB::table('announcements')->value('message'));
+        $this->assertSame('2026-03-02 00:00:00', DB::table('announcements')->value('from_date'));
+        $this->assertSame('2026-03-12 23:59:59', DB::table('announcements')->value('to_date'));
         $this->assertSame($oldAttachment, DB::table('announcements')->value('attachment'));
         $this->assertSame([20], DB::table('announcement_department')->where('announcement_id', $announcement->id)->pluck('department_id')->all());
         Storage::disk('local')->assertExists($oldAttachment);
@@ -308,6 +314,20 @@ class AnnouncementModuleTest extends TestCase
 
         $this->expectException(ModelNotFoundException::class);
         Announcement::query()->visibleTo($user)->findOrFail($restrictedAnnouncement->id);
+    }
+
+    public function test_migration_extends_legacy_date_only_end_times_through_the_full_day(): void
+    {
+        Announcement::query()->create([
+            'from_date' => '2026-03-01 00:00:00',
+            'to_date' => '2026-03-10 00:00:00',
+            'message' => 'Legacy date-only announcement',
+        ]);
+
+        $migration = require base_path('database/migrations/tenant/2026_12_19_150851_adjust_announcement_to_date_end_of_day.php');
+        $migration->up();
+
+        $this->assertSame('2026-03-10 23:59:59', DB::table('announcements')->value('to_date'));
     }
 
     private function resolveRequest(FormRequest $request): FormRequest

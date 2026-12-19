@@ -24,8 +24,8 @@
                             <th class="no-sort"><div class="form-check form-check-md"><input class="form-check-input datatable-select-all" type="checkbox" id="select-all"></div></th>
                             <th>Message</th>
                             <th>Departments</th>
-                            <th>From Date</th>
-                            <th>To Date</th>
+                            <th>From Date &amp; Time</th>
+                            <th>To Date &amp; Time</th>
                             <th>Attachment</th>
                             <th>Created By</th>
                             <th class="no-sort"></th>

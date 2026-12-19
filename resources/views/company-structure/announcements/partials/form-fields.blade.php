@@ -9,13 +9,15 @@
     <div class="card-body">
         <div class="row">
             <div class="col-md-6 mb-3">
-                <label for="announcement_from_date" class="form-label">From Date <span class="text-danger">*</span></label>
-                <input id="announcement_from_date" type="date" name="from_date" value="{{ old('from_date', $announcement->from_date?->format('Y-m-d')) }}" class="form-control @error('from_date') is-invalid @enderror" required>
+                <label for="announcement_from_date" class="form-label">From Date &amp; Time <span class="text-danger">*</span></label>
+                <input id="announcement_from_date" type="datetime-local" step="1" name="from_date" value="{{ old('from_date', $announcement->from_date?->format('Y-m-d\TH:i:s')) }}" class="form-control @error('from_date') is-invalid @enderror" required>
+                <div class="form-text">The announcement becomes visible at this time.</div>
                 <x-validation-error field="from_date" />
             </div>
             <div class="col-md-6 mb-3">
-                <label for="announcement_to_date" class="form-label">To Date <span class="text-danger">*</span></label>
-                <input id="announcement_to_date" type="date" name="to_date" value="{{ old('to_date', $announcement->to_date?->format('Y-m-d')) }}" class="form-control @error('to_date') is-invalid @enderror" required>
+                <label for="announcement_to_date" class="form-label">To Date &amp; Time <span class="text-danger">*</span></label>
+                <input id="announcement_to_date" type="datetime-local" step="1" name="to_date" value="{{ old('to_date', $announcement->to_date?->format('Y-m-d\TH:i:s')) }}" class="form-control @error('to_date') is-invalid @enderror" required>
+                <div class="form-text">For a full-day announcement, set the end time to 11:59:59 PM.</div>
                 <x-validation-error field="to_date" />
             </div>
         </div>

@@ -3,8 +3,8 @@
         <td><div class="form-check form-check-md"><input class="form-check-input" type="checkbox"></div></td>
         <td><h6 class="fw-medium fs-14">{{ \Illuminate\Support\Str::limit($announcement->message, 90) }}</h6></td>
         <td>{{ $announcement->departments->pluck('name')->join(', ') }}</td>
-        <td>{{ $announcement->from_date?->format('d-m-Y') }}</td>
-        <td>{{ $announcement->to_date?->format('d-m-Y') }}</td>
+        <td>{{ $announcement->from_date?->format('d-m-Y h:i A') }}</td>
+        <td>{{ $announcement->to_date?->format('d-m-Y h:i A') }}</td>
         <td>
             @if ($announcement->attachment)
                 <a href="{{ url('company-structure/announcements/'.$announcement->id.'/attachment') }}" class="d-inline-flex align-items-center"><i class="ti ti-download me-1"></i>Download</a>

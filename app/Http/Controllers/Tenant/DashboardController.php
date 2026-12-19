@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tenant\Attendance;
-use App\Models\Tenant\ApprovalFlow;
 use App\Models\Tenant\Announcement;
+use App\Models\Tenant\ApprovalFlow;
 use App\Models\Tenant\Area;
+use App\Models\Tenant\Attendance;
 use App\Models\Tenant\BusRoute;
 use App\Models\Tenant\CanteenFacility;
 use App\Models\Tenant\Category;
@@ -21,15 +21,15 @@ use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\LeaveType;
 use App\Models\Tenant\Location;
 use App\Models\Tenant\Machine;
-use App\Models\Tenant\SubDepartment;
-use App\Models\Tenant\SubCategory;
-use App\Models\Tenant\StatusMuster;
+use App\Models\Tenant\Scopes\DataPolicyFilter;
 use App\Models\Tenant\Shift;
 use App\Models\Tenant\ShiftMuster;
+use App\Models\Tenant\StatusMuster;
+use App\Models\Tenant\SubCategory;
+use App\Models\Tenant\SubDepartment;
 use App\Models\Tenant\Team;
 use App\Models\Tenant\Unit;
 use App\Models\Tenant\User;
-use App\Models\Tenant\Scopes\DataPolicyFilter;
 use App\Services\Tenant\BirthdayWishService;
 use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
@@ -160,9 +160,9 @@ class DashboardController extends Controller
             $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor($user);
             $announcements = Announcement::query()
                 ->visibleTo($user)
-                ->whereDate('from_date', '<=', $today->toDateString())
-                ->whereDate('to_date', '>=', $today->toDateString())
+                ->where('to_date', '>=', $today)
                 ->with([
+                    'user',
                     'departments' => function ($query) use ($visibleDepartmentIds): void {
                         if ($visibleDepartmentIds !== null) {
                             $query
@@ -171,17 +171,31 @@ class DashboardController extends Controller
                         }
                     },
                 ])
-                ->latest('from_date')
+                ->latest('created_at')
+                ->latest('id')
                 ->limit(8)
                 ->get();
             $groupedAnnouncements = [];
             foreach ($announcements as $announcement) {
+                $announcementStatus = $announcement->from_date?->isAfter($today)
+                    ? 'Upcoming'
+                    : ($announcement->to_date?->isBefore($today) ? 'Expired' : 'Active');
+                $announcementEntry = [
+                    'announcement' => $announcement,
+                    'status' => $announcementStatus,
+                    'statusClass' => match ($announcementStatus) {
+                        'Upcoming' => 'bg-soft-info text-info',
+                        'Expired' => 'bg-soft-secondary text-muted',
+                        default => 'bg-soft-success text-success',
+                    },
+                ];
+
                 if ($announcement->departments->isEmpty() && $visibleDepartmentIds === null) {
-                    $groupedAnnouncements['All departments'][] = $announcement;
+                    $groupedAnnouncements['All departments'][] = $announcementEntry;
                 }
 
                 foreach ($announcement->departments as $department) {
-                    $groupedAnnouncements[$department->name][] = $announcement;
+                    $groupedAnnouncements[$department->name][] = $announcementEntry;
                 }
             }
             $dashboardAnnouncementGroups = collect($groupedAnnouncements);

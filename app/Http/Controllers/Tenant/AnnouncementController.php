@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -51,6 +52,8 @@ class AnnouncementController extends Controller
     public function store(StoreAnnouncementRequest $request): RedirectResponse
     {
         $validated = $request->validated();
+        $validated['from_date'] = $this->normalizeAnnouncementDateTime($validated['from_date'], false);
+        $validated['to_date'] = $this->normalizeAnnouncementDateTime($validated['to_date'], true);
         $departmentIds = $validated['department_ids'];
         $this->ensureDepartmentsAreVisible($departmentIds);
         $file = $request->file('attachment');
@@ -84,17 +87,16 @@ class AnnouncementController extends Controller
 
     public function show(Request $request): View
     {
-        $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor(Auth::guard('tenant')->user());
-        $announcement = $this->visibleAnnouncements()
-            ->with([
-                'departments' => function (BelongsToMany $query) use ($visibleDepartmentIds): void {
-                    $this->constrainVisibleDepartments($query, $visibleDepartmentIds);
-                },
-                'user',
-            ])
-            ->findOrFail($request->route('announcement'));
+        $announcement = $this->visibleAnnouncementDetails($request->route('announcement'));
 
         return view('company-structure.announcements.show', compact('announcement'));
+    }
+
+    public function dashboardModal(Request $request): View
+    {
+        $announcement = $this->visibleAnnouncementDetails($request->route('announcement'));
+
+        return view('company-structure.announcements.partials.detail-content', compact('announcement'));
     }
 
     public function edit(Request $request): View
@@ -118,6 +120,8 @@ class AnnouncementController extends Controller
     {
         $announcement = $this->visibleAnnouncements()->findOrFail($request->route('announcement'));
         $validated = $request->validated();
+        $validated['from_date'] = $this->normalizeAnnouncementDateTime($validated['from_date'], false);
+        $validated['to_date'] = $this->normalizeAnnouncementDateTime($validated['to_date'], true);
         $departmentIds = $validated['department_ids'];
         $this->ensureDepartmentsAreVisible($departmentIds);
 
@@ -222,9 +226,34 @@ class AnnouncementController extends Controller
         }
     }
 
+    private function normalizeAnnouncementDateTime(string $value, bool $isEnd): string
+    {
+        $dateTime = Carbon::parse($value);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            $dateTime = $isEnd ? $dateTime->endOfDay() : $dateTime->startOfDay();
+        }
+
+        return $dateTime->format('Y-m-d H:i:s');
+    }
+
     private function visibleAnnouncements(): Builder
     {
         return Announcement::query()->visibleTo(Auth::guard('tenant')->user());
+    }
+
+    private function visibleAnnouncementDetails(int|string $announcementId): Announcement
+    {
+        $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor(Auth::guard('tenant')->user());
+
+        return $this->visibleAnnouncements()
+            ->with([
+                'departments' => function (BelongsToMany $query) use ($visibleDepartmentIds): void {
+                    $this->constrainVisibleDepartments($query, $visibleDepartmentIds);
+                },
+                'user',
+            ])
+            ->findOrFail($announcementId);
     }
 
     /**

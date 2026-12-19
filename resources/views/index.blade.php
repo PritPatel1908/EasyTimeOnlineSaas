@@ -2,6 +2,22 @@
 @section('content')
 
 <style>
+    .dashboard-announcement-item.btn.btn-white:hover,
+    .dashboard-announcement-item.btn.btn-white:focus,
+    .dashboard-announcement-item.btn.btn-white:active {
+        background-color: #f3f4f6;
+        border-color: #d1d5db;
+        color: #111827;
+    }
+
+    .dashboard-announcement-carousel-control.btn.btn-white:hover,
+    .dashboard-announcement-carousel-control.btn.btn-white:focus,
+    .dashboard-announcement-carousel-control.btn.btn-white:active {
+        background-color: #f3f4f6;
+        border-color: #d1d5db;
+        color: #111827;
+    }
+
     .dashboard-structure-scroll {
         width: 100%;
         max-width: 100%;
@@ -3949,34 +3965,63 @@
                             </div>
                         </div>
                         <div class="card-body">
-                            @forelse ($dashboardAnnouncementGroups as $departmentName => $announcements)
-                                <section class="{{ $loop->first ? '' : 'border-top pt-3 mt-3' }}">
-                                    <h6 class="fs-13 fw-semibold mb-2">
-                                        <i class="ti ti-building-community me-1 text-primary"></i>{{ $departmentName }}
-                                    </h6>
-                                    @foreach (collect($announcements)->take(3) as $announcement)
-                                        <a href="{{ url('company-structure/announcements/'.$announcement->id) }}"
-                                            class="d-block p-2 mb-2 rounded border border-dashed text-reset text-decoration-none">
-                                            <div class="d-flex align-items-start justify-content-between gap-2">
-                                                <span class="fw-semibold fs-13 text-truncate">
-                                                    {{ \Illuminate\Support\Str::limit($announcement->message, 70) }}
-                                                </span>
-                                                <span class="text-muted fs-12 flex-shrink-0">
-                                                    {{ $announcement->from_date?->format('d M') }}
-                                                </span>
-                                            </div>
-                                            @if ($announcement->attachment)
-                                                <span class="text-primary fs-12"><i class="ti ti-paperclip me-1"></i>Attachment</span>
-                                            @endif
-                                        </a>
-                                    @endforeach
-                                </section>
-                            @empty
+                            @if ($dashboardAnnouncementGroups->isNotEmpty())
+                                <div id="dashboard-announcements-carousel" class="carousel slide"
+                                    data-bs-touch="true" data-bs-pause="hover"
+                                    @if ($dashboardAnnouncementGroups->flatten(1)->count() > 1) data-bs-ride="carousel" data-bs-interval="5000" @endif>
+                                    <div class="carousel-inner">
+                                        @foreach ($dashboardAnnouncementGroups as $announcements)
+                                            @foreach (collect($announcements)->take(3) as $announcementEntry)
+                                                <div class="carousel-item {{ $loop->parent->first && $loop->first ? 'active' : '' }}">
+                                                    <div class="d-flex align-items-center justify-content-end gap-2 mb-2">
+                                                        @if ($dashboardAnnouncementGroups->flatten(1)->count() > 1)
+                                                            <div class="d-flex gap-1 flex-shrink-0">
+                                                                <button type="button" class="btn btn-white border btn-sm dashboard-announcement-carousel-control"
+                                                                    data-bs-target="#dashboard-announcements-carousel" data-bs-slide="prev"
+                                                                    aria-label="Previous announcement" title="Previous">
+                                                                    <i class="ti ti-chevron-left"></i>
+                                                                </button>
+                                                                <button type="button" class="btn btn-white border btn-sm dashboard-announcement-carousel-control"
+                                                                    data-bs-target="#dashboard-announcements-carousel" data-bs-slide="next"
+                                                                    aria-label="Next announcement" title="Next">
+                                                                    <i class="ti ti-chevron-right"></i>
+                                                                </button>
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                    <button type="button"
+                                                        class="btn btn-white dashboard-announcement-item d-block w-100 text-start p-2 mb-2 rounded border border-dashed text-reset"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#announcement-detail-modal"
+                                                        data-announcement-modal-url="{{ url('company-structure/announcements/'.$announcementEntry['announcement']->id.'/dashboard-modal') }}">
+                                                        <div class="d-flex align-items-start justify-content-between gap-2">
+                                                            <div class="min-w-0">
+                                                                <span class="fw-semibold fs-13 d-block text-truncate">
+                                                                    {{ \Illuminate\Support\Str::limit($announcementEntry['announcement']->message, 70) }}
+                                                                </span>
+                                                                <span class="text-muted fs-12">
+                                                                    {{ $announcementEntry['announcement']->from_date?->format('d M h:i A') }} - {{ $announcementEntry['announcement']->to_date?->format('d M h:i A') }}
+                                                                </span>
+                                                            </div>
+                                                            <span class="badge {{ $announcementEntry['statusClass'] }} flex-shrink-0">
+                                                                {{ $announcementEntry['status'] }}
+                                                            </span>
+                                                        </div>
+                                                        @if ($announcementEntry['announcement']->attachment)
+                                                            <span class="text-primary fs-12"><i class="ti ti-paperclip me-1"></i>Attachment</span>
+                                                        @endif
+                                                    </button>
+                                                </div>
+                                            @endforeach
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @else
                                 <div class="text-center py-4">
                                     <i class="ti ti-speakerphone fs-32 text-muted"></i>
-                                    <p class="text-muted mb-0 mt-2">No active announcements for your departments.</p>
+                                    <p class="text-muted mb-0 mt-2">No announcements for your departments.</p>
                                 </div>
-                            @endforelse
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -4050,6 +4095,27 @@
                     <div class="gridjs-summary" data-employee-status-pagination-summary></div>
                     <div class="gridjs-pages" aria-label="Employee list pagination"
                         data-employee-status-pagination-links></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="announcement-detail-modal" tabindex="-1"
+    aria-labelledby="announcement-detail-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="announcement-detail-modal-title">Announcement Details</h5>
+                <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal"
+                    aria-label="Close announcement details">
+                    <i class="ti ti-x" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="modal-body" data-announcement-modal-content aria-live="polite">
+                <div class="text-center py-4">
+                    <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+                    <span class="visually-hidden">Loading announcement details</span>
                 </div>
             </div>
         </div>
@@ -5997,6 +6063,56 @@
                             status.classList.remove('d-none');
                         }
                     });
+            });
+        </script>
+    @endpush
+
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var announcementModal = document.getElementById('announcement-detail-modal');
+                var announcementModalContent = announcementModal
+                    ? announcementModal.querySelector('[data-announcement-modal-content]')
+                    : null;
+
+                if (!announcementModal || !announcementModalContent) {
+                    return;
+                }
+
+                announcementModal.addEventListener('show.bs.modal', function (event) {
+                    var trigger = event.relatedTarget;
+                    var url = trigger && trigger.dataset.announcementModalUrl;
+                    announcementModalContent.innerHTML =
+                        '<div class="text-center py-4"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><span class="visually-hidden">Loading announcement details</span></div>';
+
+                    if (!url) {
+                        announcementModalContent.textContent = 'Announcement details could not be loaded.';
+                        return;
+                    }
+
+                    fetch(url, {
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'text/html',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    })
+                        .then(function (response) {
+                            if (response.redirected || !response.ok) {
+                                throw new Error('Announcement details request failed with status ' + response.status);
+                            }
+
+                            return response.text();
+                        })
+                        .then(function (html) {
+                            announcementModalContent.innerHTML = html;
+                        })
+                        .catch(function (error) {
+                            console.error('Unable to load announcement details.', error);
+                            announcementModalContent.innerHTML =
+                                '<div class="alert alert-danger mb-0" role="alert">Announcement details could not be loaded. Please try again.</div>';
+                        });
+                });
             });
         </script>
     @endpush
