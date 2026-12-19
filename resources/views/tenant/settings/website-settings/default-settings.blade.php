@@ -224,6 +224,19 @@
 										<div class="col-12">
 											<div class="row align-items-center mb-3">
 												<div class="col-12 col-md-3">
+													<label class="form-label mb-md-0" for="show-live-punch-pop-up">Live Punch Pop-up</label>
+												</div>
+												<div class="col-12 col-md-9">
+													<div class="form-check form-check-md form-switch">
+														<input class="form-check-input" type="checkbox" role="switch" id="show-live-punch-pop-up" name="show_live_punch_pop_up" value="1" @checked((string) old('show_live_punch_pop_up', $defaultSettings['show_live_punch_pop_up'] ?? '0') === '1')>
+														<label class="form-check-label" for="show-live-punch-pop-up">Show a pop-up on the dashboard when a punch is received</label>
+													</div>
+												</div>
+											</div>
+										</div>
+										<div class="col-12">
+											<div class="row align-items-center mb-3">
+												<div class="col-12 col-md-3">
 													<label class="form-label mb-md-0" for="attendance-schedule-time">Daily Attendance Generate Time</label>
 												</div>
 												<div class="col-12 col-md-9">

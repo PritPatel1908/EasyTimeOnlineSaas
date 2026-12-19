@@ -84,6 +84,7 @@ class SettingsController extends Controller
      */
     private const ATTENDANCE_SETTING_KEYS = [
         'punch_direction_consider_same',
+        'show_live_punch_pop_up',
         'attendance_schedule_time',
         'monthly_leave_check_date',
         'yearly_leave_check_date',
@@ -468,6 +469,7 @@ class SettingsController extends Controller
         }
         $rules += [
             'punch_direction_consider_same' => ['required', 'integer', 'min:0'],
+            'show_live_punch_pop_up' => ['sometimes', 'nullable', 'in:0,1'],
             'attendance_schedule_time' => ['required', 'date_format:H:i:s'],
             'monthly_leave_check_date' => ['nullable', 'integer', 'between:1,31'],
             'yearly_leave_check_date' => ['nullable', 'integer', 'between:1,31'],
@@ -490,6 +492,8 @@ class SettingsController extends Controller
                     $value = json_encode($validated[$key] ?? [], JSON_THROW_ON_ERROR);
                 } elseif ($key === 'max_file_size') {
                     $value = isset($validated[$key]) ? (string) $validated[$key] : null;
+                } elseif ($key === 'show_live_punch_pop_up') {
+                    $value = (string) ($validated[$key] ?? '0');
                 } else {
                     $value = isset(self::FORMAT_PRESETS[$key]) && $validated[$key] === 'custom'
                         ? trim((string) $validated['custom_'.$key])

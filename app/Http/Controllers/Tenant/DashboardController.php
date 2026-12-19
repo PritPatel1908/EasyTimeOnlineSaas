@@ -9,12 +9,14 @@ use App\Models\Tenant\Announcement;
 use App\Models\Tenant\ApprovalFlow;
 use App\Models\Tenant\Area;
 use App\Models\Tenant\Attendance;
+use App\Models\Tenant\AttendanceLog;
 use App\Models\Tenant\BusRoute;
 use App\Models\Tenant\CanteenFacility;
 use App\Models\Tenant\Category;
 use App\Models\Tenant\Company;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Designation;
+use App\Models\Tenant\GeneralConfiguration;
 use App\Models\Tenant\Grade;
 use App\Models\Tenant\InOutMuster;
 use App\Models\Tenant\LeaveApplication;
@@ -45,6 +47,68 @@ use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    public function livePunch(Request $request): JsonResponse
+    {
+        $enabled = GeneralConfiguration::query()
+            ->where('key', 'show_live_punch_pop_up')
+            ->value('value');
+
+        if ((string) $enabled !== '1') {
+            return response()->json([
+                'enabled' => false,
+                'punch' => null,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'after_id' => ['nullable', 'integer', 'min:-1'],
+        ]);
+        $afterId = (int) ($validated['after_id'] ?? -1);
+
+        if ($afterId === -1) {
+            $latestId = AttendanceLog::query()->latest('id')->value('id');
+
+            return response()->json([
+                'enabled' => true,
+                'latest_id' => $latestId ? (int) $latestId : 0,
+                'punch' => null,
+            ]);
+        }
+
+        $log = AttendanceLog::query()
+            ->where('id', '>', $afterId)
+            ->with(['user', 'machine'])
+            ->oldest('id')
+            ->first();
+
+        if (! $log) {
+            return response()->json([
+                'enabled' => true,
+                'punch' => null,
+            ]);
+        }
+
+        $employeeName = $log->user
+            ? (trim((string) ($log->user->name ?: implode(' ', array_filter([
+                $log->user->fname,
+                $log->user->mname,
+                $log->user->lname,
+            ])))))
+            : '';
+
+        return response()->json([
+            'enabled' => true,
+            'punch' => [
+                'id' => $log->id,
+                'employee_name' => $employeeName !== '' ? $employeeName : ('Employee '.($log->user_code ?: $log->user_id)),
+                'direction' => $log->is_out ? 'OUT' : 'IN',
+                'datetime' => $log->datetime?->format('d-m-Y h:i A'),
+                'machine_name' => $log->machine?->name
+                    ?? ($log->dms_device_id ? 'Device #'.$log->dms_device_id : '—'),
+            ],
+        ]);
+    }
+
     public function birthdayWishes(Request $request, BirthdayWishService $birthdayWishService): JsonResponse
     {
         $validated = $request->validate([

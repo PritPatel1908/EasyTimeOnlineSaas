@@ -6148,4 +6148,115 @@
         </script>
     @endpush
 
+    <div class="modal fade" id="live-punch-modal" tabindex="-1" aria-labelledby="live-punch-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="live-punch-modal-title">Live Punch</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div class="avatar avatar-lg mx-auto mb-3 bg-primary-transparent">
+                        <i class="ti ti-fingerprint fs-28"></i>
+                    </div>
+                    <h5 class="mb-2" data-live-punch-name>-</h5>
+                    <div class="mb-2">
+                        <span class="badge" data-live-punch-direction>-</span>
+                    </div>
+                    <p class="mb-1" data-live-punch-machine>Machine: -</p>
+                    <p class="text-muted mb-0" data-live-punch-time>-</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var modalElement = document.getElementById('live-punch-modal');
+                var pollUrl = @json(url('/dashboard/live-punch'));
+                var lastPunchId = null;
+                if (!modalElement || typeof window.bootstrap === 'undefined') {
+                    return;
+                }
+
+                var modalInstance = window.bootstrap.Modal.getOrCreateInstance(modalElement);
+                var closeTimer = null;
+                var isPolling = false;
+
+                function showPunch(punch) {
+                    window.clearTimeout(closeTimer);
+                    modalElement.querySelector('[data-live-punch-name]').textContent = punch.employee_name || '-';
+
+                    var directionElement = modalElement.querySelector('[data-live-punch-direction]');
+                    directionElement.textContent = punch.direction || '-';
+                    directionElement.className = punch.direction === 'OUT'
+                        ? 'badge badge-danger'
+                        : 'badge badge-success';
+
+                    modalElement.querySelector('[data-live-punch-time]').textContent = punch.datetime || '-';
+                    modalElement.querySelector('[data-live-punch-machine]').textContent =
+                        'Machine: ' + (punch.machine_name || '—');
+                    modalInstance.show();
+                    closeTimer = window.setTimeout(function () {
+                        modalInstance.hide();
+                    }, 5000);
+                }
+
+                function pollLivePunch() {
+                    if (isPolling) {
+                        return;
+                    }
+
+                    isPolling = true;
+                    var url = new URL(pollUrl, window.location.origin);
+                    if (lastPunchId !== null) {
+                        url.searchParams.set('after_id', String(lastPunchId));
+                    } else {
+                        url.searchParams.set('after_id', '-1');
+                    }
+
+                    fetch(url.toString(), {
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('Live punch request failed with status ' + response.status);
+                            }
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            if (!data.enabled) {
+                                return;
+                            }
+
+                            if (lastPunchId === null) {
+                                lastPunchId = Number(data.latest_id || 0);
+                                return;
+                            }
+
+                            if (data.punch) {
+                                lastPunchId = Number(data.punch.id);
+                                showPunch(data.punch);
+                            }
+                        })
+                        .catch(function (error) {
+                            console.warn(error.message);
+                        })
+                        .then(function () {
+                            isPolling = false;
+                        });
+                }
+
+                modalElement.addEventListener('hidden.bs.modal', function () {
+                    window.clearTimeout(closeTimer);
+                });
+
+                pollLivePunch();
+                window.setInterval(pollLivePunch, 1000);
+            });
+        </script>
+    @endpush
+
 @endsection
