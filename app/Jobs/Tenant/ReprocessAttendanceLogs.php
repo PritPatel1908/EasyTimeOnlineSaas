@@ -104,7 +104,7 @@ class ReprocessAttendanceLogs implements ShouldBeUnique, ShouldQueue
 
                     AttendanceLog::query()->whereIn('id', $logIds)->update([
                         'is_calculated' => false,
-                        'is_staged' => true,
+                        'is_staged' => false,
                         'is_ignored' => false,
                         'has_error' => false,
                     ]);
@@ -124,7 +124,6 @@ class ReprocessAttendanceLogs implements ShouldBeUnique, ShouldQueue
         while (true) {
             $query = $this->matchingLogs()
                 ->where('is_calculated', false)
-                ->where('is_staged', true)
                 ->orderBy('datetime')
                 ->orderBy('id');
 

@@ -14,9 +14,12 @@ class TenantCronJob extends Model
 
     public const TASK_PUNCH_PROCESS = 'process_punches';
 
+    public const TASK_STAGING_PUNCH_PROCESS = 'process_staging_punches';
+
     public const TASKS = [
         self::TASK_LEAVE_MUSTER => 'Leave Muster',
         self::TASK_PUNCH_PROCESS => 'Punch Process',
+        self::TASK_STAGING_PUNCH_PROCESS => 'Staging Punch Process',
     ];
 
     protected $connection = 'central';

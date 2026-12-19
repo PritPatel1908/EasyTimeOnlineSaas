@@ -52,6 +52,7 @@ class RunScheduledTenantCron implements ShouldQueue
         $command = match ($taskKey) {
             TenantCronJob::TASK_LEAVE_MUSTER => 'app:create-leave-muster',
             TenantCronJob::TASK_PUNCH_PROCESS => 'app:process-log-schedule',
+            TenantCronJob::TASK_STAGING_PUNCH_PROCESS => 'app:process-staging-log-schedule',
             default => throw new RuntimeException('The scheduled task is not allowlisted.'),
         };
         $parameters = $taskKey === TenantCronJob::TASK_PUNCH_PROCESS

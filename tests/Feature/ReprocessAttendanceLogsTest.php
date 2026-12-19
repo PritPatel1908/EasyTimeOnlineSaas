@@ -232,6 +232,25 @@ class ReprocessAttendanceLogsTest extends TestCase
         $this->assertTrue((bool) DB::table('attendance_logs')->where('id', $outsideRangeLogId)->value('is_calculated'));
     }
 
+    public function test_preparing_logs_for_reprocessing_does_not_mark_them_staged(): void
+    {
+        $logId = DB::table('attendance_logs')->insertGetId([
+            'user_code' => 'EMPLOYEE',
+            'datetime' => '2026-03-10 09:00:00',
+            'is_calculated' => true,
+            'is_staged' => false,
+            'is_locked' => false,
+        ]);
+
+        $job = new ReprocessAttendanceLogs('2026-03-10 00:00:00', '2026-03-10 23:59:59');
+        $method = new \ReflectionMethod(ReprocessAttendanceLogs::class, 'preparePunchesForReprocessing');
+        $method->invoke($job);
+
+        $log = DB::table('attendance_logs')->where('id', $logId)->first();
+        $this->assertFalse((bool) $log->is_calculated);
+        $this->assertFalse((bool) $log->is_staged);
+    }
+
     public function test_reprocessing_does_not_reset_or_delete_attendance_for_status_zero_logs(): void
     {
         $inactiveLogId = DB::table('attendance_logs')->insertGetId([

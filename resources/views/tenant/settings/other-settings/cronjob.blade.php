@@ -137,7 +137,9 @@
 															<small class="text-muted">
 																{{ $cronJob->task_key === \App\Models\Central\TenantCronJob::TASK_LEAVE_MUSTER
 																	? 'Queues leave and balance batches'
-																	: 'Fetches or processes attendance punch logs' }}
+																	: ($cronJob->task_key === \App\Models\Central\TenantCronJob::TASK_STAGING_PUNCH_PROCESS
+																		? 'Processes staged attendance punch logs'
+																		: 'Fetches or processes attendance punch logs') }}
 															</small>
 															@if ($cronJob->last_status === 'failed' && $cronJob->last_error)
 																<small class="text-danger">Last error: {{ $cronJob->last_error }}</small>
@@ -298,6 +300,7 @@
 			const intervalFields = form.querySelector('.cron-interval-fields');
 			const intervalOption = scheduleType.querySelector('option[value="interval"]');
 			const punchTaskKey = '{{ \App\Models\Central\TenantCronJob::TASK_PUNCH_PROCESS }}';
+			const stagingPunchTaskKey = '{{ \App\Models\Central\TenantCronJob::TASK_STAGING_PUNCH_PROCESS }}';
 			const nameInput = form.querySelector('[name="name"]');
 
 			function setScheduleType(value) {
@@ -326,7 +329,9 @@
 				const daily = scheduleType.value === 'daily';
 				dailyFields.hidden = !daily;
 				intervalFields.hidden = daily;
-				dailyFields.querySelector('input').required = daily;
+				const scheduleTimeInput = dailyFields.querySelector('input');
+				scheduleTimeInput.required = daily;
+				scheduleTimeInput.disabled = !daily;
 				intervalFields.querySelector('input').required = !daily;
 			}
 
@@ -336,14 +341,14 @@
 						nameInput.value = taskSelect.selectedOptions[0].dataset.label;
 					}
 					refreshScheduleFields();
-					setScheduleType(taskSelect.value === punchTaskKey ? 'interval' : 'daily');
+					setScheduleType([punchTaskKey, stagingPunchTaskKey].includes(taskSelect.value) ? 'interval' : 'daily');
 					refreshScheduleFields();
 				});
 				if (form.dataset.mode === 'create') {
 					nameInput.value = taskSelect.selectedOptions[0].dataset.label;
 				}
-				if (form.dataset.mode === 'create' && taskSelect.value === punchTaskKey) {
-					scheduleType.value = 'interval';
+				if (form.dataset.mode === 'create' && [punchTaskKey, stagingPunchTaskKey].includes(taskSelect.value)) {
+					setScheduleType('interval');
 				}
 			}
 			scheduleType.addEventListener('change', refreshScheduleFields);

@@ -43,6 +43,6 @@ class ProcessStagingLogSchedule extends Command
         Log::channel('attprocess')->debug('Dispatching chunked staging job');
         ProcessPendingLogsBatch::dispatch(true)
             ->onConnection('database_tenant')
-            ->onQueue('low');
+            ->onQueue('processing');
     }
 }

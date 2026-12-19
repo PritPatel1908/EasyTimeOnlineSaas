@@ -64,4 +64,19 @@ class RunScheduledTenantCronTest extends TestCase
             DB::connection('central')->table('tenant_cron_jobs')->value('last_status'),
         );
     }
+
+    public function test_staging_punch_schedule_calls_the_staging_log_processing_command(): void
+    {
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('app:process-staging-log-schedule', [])
+            ->andReturn(0);
+
+        (new RunScheduledTenantCron(1, TenantCronJob::TASK_STAGING_PUNCH_PROCESS))->handle();
+
+        $this->assertSame(
+            'dispatched',
+            DB::connection('central')->table('tenant_cron_jobs')->value('last_status'),
+        );
+    }
 }

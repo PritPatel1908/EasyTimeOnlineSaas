@@ -64,7 +64,12 @@
             <div class="card-header"><h5 class="mb-0">Processing Tags</h5></div>
             <div class="card-body">
                 @forelse ($attendanceLog->process_tags as $tag)
-                    <span class="badge badge-light me-1">{{ $tag->name }}</span>
+                    @php
+                        $tagColor = in_array($tag->color, ['primary', 'secondary', 'success', 'danger', 'warning', 'info'], true)
+                            ? $tag->color
+                            : 'secondary';
+                    @endphp
+                    <span class="badge badge-{{ $tagColor }} me-1">{{ $tag->name }}</span>
                 @empty
                     <span class="text-muted">No processing tags.</span>
                 @endforelse

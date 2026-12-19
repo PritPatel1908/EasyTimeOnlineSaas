@@ -1118,7 +1118,12 @@ class SettingsController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'task_key' => ['required', Rule::in(array_keys(TenantCronJob::TASKS))],
             'schedule_type' => ['required', Rule::in(['daily', 'interval'])],
-            'schedule_time' => ['nullable', 'required_if:schedule_type,daily', 'date_format:H:i'],
+            'schedule_time' => [
+                'nullable',
+                'required_if:schedule_type,daily',
+                'exclude_unless:schedule_type,daily',
+                'date_format:H:i',
+            ],
             'interval_minutes' => [
                 'nullable',
                 'required_if:schedule_type,interval',

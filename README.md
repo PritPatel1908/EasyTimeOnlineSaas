@@ -91,9 +91,10 @@ Configure the host cron to run Laravel's scheduler once per minute:
 ```
 
 Run `php artisan migrate --force` during deployment to create/update the central cron configuration table.
-The tenant Settings > Other Settings > Cronjob page manages Leave Muster and Punch Process
-tasks per tenant. Leave Muster runs daily; Punch Process can run daily or at a configured
-minute interval. Daily times use Laravel's `TIMEZONE` setting. Both tasks are queued on
-`database_tenant:processing`, so the existing tenant queue worker processes them. The
-scheduled Punch Process handles pending attendance logs already stored in the tenant
-database and does not fetch logs from DMS; the scheduler does not start or scale workers.
+The tenant Settings > Other Settings > Cronjob page manages Leave Muster, Punch Process,
+and Staging Punch Process tasks per tenant. Leave Muster runs daily; punch-processing tasks
+can run daily or at a configured minute interval. Daily times use Laravel's `TIMEZONE`
+setting. Punch-processing batches are queued on `database_tenant:processing`, so the
+existing tenant queue worker processes them. The scheduled Punch Process handles pending
+attendance logs already stored in the tenant database and does not fetch logs from DMS; the
+scheduler does not start or scale workers.

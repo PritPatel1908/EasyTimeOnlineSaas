@@ -458,6 +458,27 @@ class ProcessPendingLogsTest extends TestCase
         Bus::assertDispatched(ProcessPendingLogsBatch::class, static fn (ProcessPendingLogsBatch $job): bool => ! $job->staged);
     }
 
+    public function test_staging_log_schedule_dispatches_staged_punches_to_the_processing_queue(): void
+    {
+        Bus::fake();
+        DB::table('attendance_logs')->insert([
+            'user_id' => 1,
+            'user_code' => 'STAGED',
+            'datetime' => '2026-03-10 09:00:00',
+            'is_calculated' => false,
+            'is_staged' => true,
+        ]);
+
+        $this->artisan('app:process-staging-log-schedule')
+            ->assertExitCode(0);
+
+        Bus::assertDispatched(ProcessPendingLogsBatch::class, static fn (ProcessPendingLogsBatch $job): bool => (
+            $job->staged
+            && $job->connection === 'database_tenant'
+            && $job->queue === 'processing'
+        ));
+    }
+
     public function test_pending_batch_marks_a_failed_log_and_continues_with_later_logs(): void
     {
         $failedLogId = DB::table('attendance_logs')->insertGetId([

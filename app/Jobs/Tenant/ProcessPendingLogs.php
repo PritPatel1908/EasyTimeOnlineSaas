@@ -128,6 +128,7 @@ class ProcessPendingLogs implements ShouldBeUnique, ShouldQueue
         if (! $area_found) {
             $log->process_tags()->create([
                 'name' => 'Machine Or Area Not Found',
+                'color' => 'danger',
             ]);
             $attCalculator->debug('#'.$log->id.' does not have valid machine or area');
             $log->is_staged = true;
