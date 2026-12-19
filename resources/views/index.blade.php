@@ -501,6 +501,28 @@
         margin-bottom: 0 !important;
     }
 
+    .dashboard-static-widget-header {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start !important;
+    }
+
+    .dashboard-static-widget-header > .dashboard-widget-title-group,
+    .dashboard-static-widget-header > .dashboard-widget-header-controls {
+        grid-column: 1;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dashboard-static-widget-header > .dashboard-widget-title-group {
+        box-sizing: border-box;
+        padding-right: 78px;
+    }
+
+    .dashboard-static-widget-header > .dashboard-widget-header-controls {
+        justify-content: flex-start;
+    }
+
     .dashboard-widget-header-controls {
         display: flex;
         flex: 1 1 300px;
@@ -3518,10 +3540,11 @@
 
             <!-- Schedules -->
             <div class="col-xxl-4 d-flex" data-dashboard-static-widget="schedules"
+                data-dashboard-resizable-card="schedules"
                 data-dashboard-widget-label="Schedules" data-dashboard-widget-width="4"
-                data-dashboard-widget-locked="false">
+                data-dashboard-widget-locked="false" data-dashboard-layout-user="{{ $currentUserId }}">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header dashboard-static-widget-header">
                         <div class="dashboard-widget-position-controls">
                             <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
                                 data-dashboard-drag-handle aria-label="Move Schedules section" title="Drag to move">
@@ -3639,10 +3662,11 @@
 
             <!-- Recent Activities -->
             <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="recent-activities"
+                data-dashboard-resizable-card="recent-activities"
                 data-dashboard-widget-label="Recent Activities" data-dashboard-widget-width="4"
-                data-dashboard-widget-locked="false">
+                data-dashboard-widget-locked="false" data-dashboard-layout-user="{{ $currentUserId }}">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header dashboard-static-widget-header">
                         <div class="dashboard-widget-position-controls">
                             <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
                                 data-dashboard-drag-handle aria-label="Move Recent Activities section"
@@ -3792,10 +3816,11 @@
 
             <!-- Birthdays -->
             <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="birthdays"
+                data-dashboard-resizable-card="birthdays"
                 data-dashboard-widget-label="Birthdays" data-dashboard-widget-width="4"
-                data-dashboard-widget-locked="false">
+                data-dashboard-widget-locked="false" data-dashboard-layout-user="{{ $currentUserId }}">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header dashboard-static-widget-header">
                         <div class="dashboard-widget-position-controls">
                             <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
                                 data-dashboard-drag-handle aria-label="Move Birthdays section" title="Drag to move">
@@ -3929,10 +3954,11 @@
             @if ($canViewAnnouncements)
                 <!-- Announcements -->
                 <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="announcements"
+                    data-dashboard-resizable-card="announcements"
                     data-dashboard-widget-label="Announcements" data-dashboard-widget-width="4"
-                    data-dashboard-widget-locked="false">
+                    data-dashboard-widget-locked="false" data-dashboard-layout-user="{{ $currentUserId }}">
                     <div class="card flex-fill">
-                        <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header dashboard-static-widget-header">
                             <div class="dashboard-widget-position-controls">
                                 <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
                                     data-dashboard-drag-handle aria-label="Move Announcements section" title="Drag to move">
@@ -4183,14 +4209,15 @@
                         widget.dataset.dashboardWidgetWidth = width;
                         widget.dataset.dashboardWidgetWidthMode = isCustomWidth ? 'custom' : 'preset';
                         if (width === 'auto') {
-                            widget.style.setProperty('flex', '1 0 0%');
+                            widget.style.setProperty('flex', 'none');
                             widget.style.setProperty('width', '100%');
                             widget.style.setProperty('max-width', '100%');
+                            widget.style.setProperty('grid-column', '1 / -1');
                         } else {
-                            var cardWidth = (Number(width) / 12 * 100) + '%';
-                            widget.style.setProperty('flex', '0 0 ' + cardWidth);
-                            widget.style.setProperty('width', cardWidth);
-                            widget.style.setProperty('max-width', cardWidth);
+                            widget.style.setProperty('flex', 'none');
+                            widget.style.setProperty('width', '100%');
+                            widget.style.setProperty('max-width', '100%');
+                            widget.style.setProperty('grid-column', 'span ' + numericWidth);
                         }
                         Array.prototype.slice.call(widget.classList).forEach(function (className) {
                             if (/^col-(?:xxl|xl)(?:-\d+)?$/.test(className)) {
@@ -4230,7 +4257,11 @@
                     if (savedWidth && savedWidth.indexOf('custom:') === 0) {
                         applyCardWidth('custom', savedWidth.substring(7), false);
                     } else {
-                        applyCardWidth(savedWidth || 'custom', savedWidth ? '' : '3', false);
+                        applyCardWidth(
+                            savedWidth || widget.dataset.dashboardWidgetWidth,
+                            '',
+                            false
+                        );
                     }
 
                     var handleWidthSelectChange = function () {
