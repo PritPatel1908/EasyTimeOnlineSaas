@@ -1090,6 +1090,9 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                     Route::get('announcements/{announcement}/attachment', [AnnouncementController::class, 'downloadAttachment'])
                         ->middleware('tenant.permission:Announcement,read')
                         ->name('announcements.download-attachment');
+                    Route::get('announcements/{announcement}/attachment/preview', [AnnouncementController::class, 'previewAttachment'])
+                        ->middleware('tenant.permission:Announcement,read')
+                        ->name('announcements.preview-attachment');
                     Route::get('announcements/create', [AnnouncementController::class, 'create'])
                         ->middleware('tenant.permission:Announcement,create')
                         ->name('announcements.create');

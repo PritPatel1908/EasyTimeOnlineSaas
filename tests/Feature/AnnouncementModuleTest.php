@@ -7,6 +7,7 @@ use App\Http\Requests\Tenant\StoreAnnouncementRequest;
 use App\Http\Requests\Tenant\UpdateAnnouncementRequest;
 use App\Models\Tenant\Announcement;
 use App\Models\Tenant\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,7 @@ class AnnouncementModuleTest extends TestCase
             'tenant.company-structure.announcements.update' => 'tenant.permission:Announcement,write',
             'tenant.company-structure.announcements.destroy' => 'tenant.permission:Announcement,delete',
             'tenant.company-structure.announcements.download-attachment' => 'tenant.permission:Announcement,read',
+            'tenant.company-structure.announcements.preview-attachment' => 'tenant.permission:Announcement,read',
         ];
 
         foreach ($expectedMiddleware as $routeName => $middleware) {
@@ -147,6 +149,25 @@ class AnnouncementModuleTest extends TestCase
         $this->assertSame('Office maintenance notice', $announcement->message);
         $this->assertCount(2, DB::table('announcement_department')->where('announcement_id', $announcement->id)->get());
         Storage::disk('local')->assertExists($announcement->attachment);
+
+        $previewRequest = UpdateAnnouncementRequest::create(
+            '/company-structure/announcements/' . $announcement->id . '/attachment/preview',
+            'GET',
+        );
+        $previewRequest->setRouteResolver(fn() => new class((int) $announcement->id)
+        {
+            public function __construct(private int $announcementId)
+            {
+            }
+
+            public function parameter(string $key, mixed $default = null): mixed
+            {
+                return $key === 'announcement' ? $this->announcementId : $default;
+            }
+        });
+        $previewResponse = app(AnnouncementController::class)->previewAttachment($previewRequest);
+        $this->assertSame(200, $previewResponse->getStatusCode());
+        $this->assertStringContainsString('inline', $previewResponse->headers->get('content-disposition'));
 
         $oldAttachment = $announcement->attachment;
         $updateRequest = $this->resolveRequest(UpdateAnnouncementRequest::create(
@@ -227,6 +248,66 @@ class AnnouncementModuleTest extends TestCase
 
         $this->expectException(ValidationException::class);
         app(AnnouncementController::class)->store($request);
+    }
+
+    public function test_announcement_queries_are_limited_to_allowed_departments_except_for_super_admins(): void
+    {
+        $allowedAnnouncement = Announcement::query()->create([
+            'from_date' => '2026-03-01',
+            'to_date' => '2026-03-10',
+            'message' => 'Operations notice',
+        ]);
+        $allowedAnnouncement->departments()->sync([10]);
+
+        $restrictedAnnouncement = Announcement::query()->create([
+            'from_date' => '2026-03-01',
+            'to_date' => '2026-03-10',
+            'message' => 'Finance notice',
+        ]);
+        $restrictedAnnouncement->departments()->sync([20]);
+
+        $user = Mockery::mock(User::class)->makePartial();
+        $user->id = 2;
+        $user->shouldReceive('hasRole')->with('super_admin')->andReturnFalse();
+        $user->shouldReceive('data_policy')->andReturn(new class
+        {
+            public function first(): object
+            {
+                return new class
+                {
+                    public bool $self_only = false;
+                    public bool $all_departments = false;
+
+                    public function departments(): object
+                    {
+                        return new class
+                        {
+                            public function withoutGlobalScopes(array $scopes): self
+                            {
+                                return $this;
+                            }
+
+                            public function pluck(string $column): \Illuminate\Support\Collection
+                            {
+                                return collect([10]);
+                            }
+                        };
+                    }
+                };
+            }
+        });
+
+        $this->assertSame(
+            ['Operations notice'],
+            Announcement::query()->visibleTo($user)->orderBy('message')->pluck('message')->all(),
+        );
+        $this->assertSame(
+            ['Finance notice', 'Operations notice'],
+            Announcement::query()->visibleTo(Auth::guard('tenant')->user())->orderBy('message')->pluck('message')->all(),
+        );
+
+        $this->expectException(ModelNotFoundException::class);
+        Announcement::query()->visibleTo($user)->findOrFail($restrictedAnnouncement->id);
     }
 
     private function resolveRequest(FormRequest $request): FormRequest

@@ -3910,6 +3910,79 @@
             </div>
             <!-- /Birthdays -->
 
+            @if ($canViewAnnouncements)
+                <!-- Announcements -->
+                <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="announcements"
+                    data-dashboard-widget-label="Announcements" data-dashboard-widget-width="4"
+                    data-dashboard-widget-locked="false">
+                    <div class="card flex-fill">
+                        <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                            <div class="dashboard-widget-position-controls">
+                                <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                    data-dashboard-drag-handle aria-label="Move Announcements section" title="Drag to move">
+                                    <i class="ti ti-grip-vertical"></i>
+                                </button>
+                                <button type="button" class="btn btn-white border btn-sm"
+                                    data-dashboard-widget-lock aria-label="Lock Announcements position"
+                                    aria-pressed="false" title="Lock position">
+                                    <i class="ti ti-lock-open"></i>
+                                </button>
+                            </div>
+                            <h5 class="mb-2">Announcements</h5>
+                            <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                                <div class="dashboard-widget-width-select-container">
+                                    <select class="form-control select2 dashboard-widget-width-select"
+                                        data-dashboard-width-select aria-label="Announcements card width">
+                                        <option value="12">1/1</option>
+                                        <option value="6">1/2</option>
+                                        <option value="4" selected>1/3</option>
+                                        <option value="auto">Auto</option>
+                                        <option value="custom">Custom</option>
+                                    </select>
+                                    <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                        data-dashboard-custom-width-input min="1" max="12" step="1" value="4" required hidden
+                                        aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                                </div>
+                                <a href="{{ url('company-structure/announcements') }}" class="btn btn-white border btn-sm">
+                                    View all
+                                </a>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            @forelse ($dashboardAnnouncementGroups as $departmentName => $announcements)
+                                <section class="{{ $loop->first ? '' : 'border-top pt-3 mt-3' }}">
+                                    <h6 class="fs-13 fw-semibold mb-2">
+                                        <i class="ti ti-building-community me-1 text-primary"></i>{{ $departmentName }}
+                                    </h6>
+                                    @foreach (collect($announcements)->take(3) as $announcement)
+                                        <a href="{{ url('company-structure/announcements/'.$announcement->id) }}"
+                                            class="d-block p-2 mb-2 rounded border border-dashed text-reset text-decoration-none">
+                                            <div class="d-flex align-items-start justify-content-between gap-2">
+                                                <span class="fw-semibold fs-13 text-truncate">
+                                                    {{ \Illuminate\Support\Str::limit($announcement->message, 70) }}
+                                                </span>
+                                                <span class="text-muted fs-12 flex-shrink-0">
+                                                    {{ $announcement->from_date?->format('d M') }}
+                                                </span>
+                                            </div>
+                                            @if ($announcement->attachment)
+                                                <span class="text-primary fs-12"><i class="ti ti-paperclip me-1"></i>Attachment</span>
+                                            @endif
+                                        </a>
+                                    @endforeach
+                                </section>
+                            @empty
+                                <div class="text-center py-4">
+                                    <i class="ti ti-speakerphone fs-32 text-muted"></i>
+                                    <p class="text-muted mb-0 mt-2">No active announcements for your departments.</p>
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+                <!-- /Announcements -->
+            @endif
+
         </div>
 
     </div>

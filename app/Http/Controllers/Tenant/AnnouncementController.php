@@ -9,7 +9,10 @@ use App\Http\Requests\Tenant\StoreAnnouncementRequest;
 use App\Http\Requests\Tenant\UpdateAnnouncementRequest;
 use App\Models\Tenant\Announcement;
 use App\Models\Tenant\Department;
+use App\Models\Tenant\Scopes\DataPolicyFilter;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,9 +26,16 @@ class AnnouncementController extends Controller
 {
     public function index(): View
     {
+        $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor(Auth::guard('tenant')->user());
+
         return view('company-structure.announcements.index', [
-            'announcements' => $this->paginateClientSide(Announcement::query()
-                ->with(['departments', 'user'])
+            'announcements' => $this->paginateClientSide($this->visibleAnnouncements()
+                ->with([
+                    'departments' => function (BelongsToMany $query) use ($visibleDepartmentIds): void {
+                        $this->constrainVisibleDepartments($query, $visibleDepartmentIds);
+                    },
+                    'user',
+                ])
                 ->latest('id')),
         ]);
     }
@@ -74,8 +84,14 @@ class AnnouncementController extends Controller
 
     public function show(Request $request): View
     {
-        $announcement = Announcement::query()
-            ->with(['departments', 'user'])
+        $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor(Auth::guard('tenant')->user());
+        $announcement = $this->visibleAnnouncements()
+            ->with([
+                'departments' => function (BelongsToMany $query) use ($visibleDepartmentIds): void {
+                    $this->constrainVisibleDepartments($query, $visibleDepartmentIds);
+                },
+                'user',
+            ])
             ->findOrFail($request->route('announcement'));
 
         return view('company-structure.announcements.show', compact('announcement'));
@@ -83,8 +99,13 @@ class AnnouncementController extends Controller
 
     public function edit(Request $request): View
     {
-        $announcement = Announcement::query()
-            ->with('departments')
+        $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor(Auth::guard('tenant')->user());
+        $announcement = $this->visibleAnnouncements()
+            ->with([
+                'departments' => function (BelongsToMany $query) use ($visibleDepartmentIds): void {
+                    $this->constrainVisibleDepartments($query, $visibleDepartmentIds);
+                },
+            ])
             ->findOrFail($request->route('announcement'));
 
         return view('company-structure.announcements.edit', [
@@ -95,7 +116,7 @@ class AnnouncementController extends Controller
 
     public function update(UpdateAnnouncementRequest $request): RedirectResponse
     {
-        $announcement = Announcement::query()->findOrFail($request->route('announcement'));
+        $announcement = $this->visibleAnnouncements()->findOrFail($request->route('announcement'));
         $validated = $request->validated();
         $departmentIds = $validated['department_ids'];
         $this->ensureDepartmentsAreVisible($departmentIds);
@@ -136,7 +157,7 @@ class AnnouncementController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        $announcement = Announcement::query()->findOrFail($request->route('announcement'));
+        $announcement = $this->visibleAnnouncements()->findOrFail($request->route('announcement'));
         $attachmentPath = $announcement->attachment;
 
         DB::transaction(function () use ($announcement): void {
@@ -153,12 +174,37 @@ class AnnouncementController extends Controller
 
     public function downloadAttachment(Request $request): StreamedResponse
     {
-        $announcement = Announcement::query()->findOrFail($request->route('announcement'));
+        $announcement = $this->visibleAnnouncements()->findOrFail($request->route('announcement'));
         abort_unless($announcement->attachment !== null && Storage::disk('local')->exists($announcement->attachment), 404);
 
         return Storage::disk('local')->download(
             $announcement->attachment,
             basename($announcement->attachment),
+        );
+    }
+
+    public function previewAttachment(Request $request): StreamedResponse
+    {
+        $announcement = $this->visibleAnnouncements()->findOrFail($request->route('announcement'));
+        $attachmentPath = $announcement->attachment;
+        abort_unless($attachmentPath !== null && Storage::disk('local')->exists($attachmentPath), 404);
+        $mimeType = Storage::disk('local')->mimeType($attachmentPath);
+        abort_unless(in_array($mimeType, [
+            'application/pdf',
+            'image/gif',
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+        ], true), 404);
+
+        return Storage::disk('local')->response(
+            $attachmentPath,
+            basename($attachmentPath),
+            [
+                'Content-Type' => $mimeType,
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'inline',
         );
     }
 
@@ -173,6 +219,23 @@ class AnnouncementController extends Controller
             throw ValidationException::withMessages([
                 'department_ids' => 'One or more selected departments are not available under your data policy.',
             ]);
+        }
+    }
+
+    private function visibleAnnouncements(): Builder
+    {
+        return Announcement::query()->visibleTo(Auth::guard('tenant')->user());
+    }
+
+    /**
+     * @param array<int, int>|null $visibleDepartmentIds
+     */
+    private function constrainVisibleDepartments(BelongsToMany $query, ?array $visibleDepartmentIds): void
+    {
+        if ($visibleDepartmentIds !== null) {
+            $query
+                ->withoutGlobalScopes([DataPolicyFilter::class])
+                ->whereIn('departments.id', $visibleDepartmentIds);
         }
     }
 }

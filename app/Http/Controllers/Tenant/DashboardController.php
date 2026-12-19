@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\Attendance;
 use App\Models\Tenant\ApprovalFlow;
+use App\Models\Tenant\Announcement;
 use App\Models\Tenant\Area;
 use App\Models\Tenant\BusRoute;
 use App\Models\Tenant\CanteenFacility;
@@ -28,6 +29,7 @@ use App\Models\Tenant\ShiftMuster;
 use App\Models\Tenant\Team;
 use App\Models\Tenant\Unit;
 use App\Models\Tenant\User;
+use App\Models\Tenant\Scopes\DataPolicyFilter;
 use App\Services\Tenant\BirthdayWishService;
 use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
@@ -152,6 +154,38 @@ class DashboardController extends Controller
         );
         $birthdaysToday = $birthdays->take($todayBirthdayCount)->values();
         $birthdaysTomorrow = $birthdays->slice($todayBirthdayCount)->values();
+        $dashboardAnnouncementGroups = collect();
+        $canViewAnnouncements = TenantPermissions::userCan('Announcement', 'read');
+        if ($canViewAnnouncements) {
+            $visibleDepartmentIds = Announcement::visibleDepartmentIdsFor($user);
+            $announcements = Announcement::query()
+                ->visibleTo($user)
+                ->whereDate('from_date', '<=', $today->toDateString())
+                ->whereDate('to_date', '>=', $today->toDateString())
+                ->with([
+                    'departments' => function ($query) use ($visibleDepartmentIds): void {
+                        if ($visibleDepartmentIds !== null) {
+                            $query
+                                ->withoutGlobalScopes([DataPolicyFilter::class])
+                                ->whereIn('departments.id', $visibleDepartmentIds);
+                        }
+                    },
+                ])
+                ->latest('from_date')
+                ->limit(8)
+                ->get();
+            $groupedAnnouncements = [];
+            foreach ($announcements as $announcement) {
+                if ($announcement->departments->isEmpty() && $visibleDepartmentIds === null) {
+                    $groupedAnnouncements['All departments'][] = $announcement;
+                }
+
+                foreach ($announcement->departments as $department) {
+                    $groupedAnnouncements[$department->name][] = $announcement;
+                }
+            }
+            $dashboardAnnouncementGroups = collect($groupedAnnouncements);
+        }
         $employees = User::query()
             ->with('areas:id')
             ->where('user_type', 'employee')
@@ -685,6 +719,8 @@ class DashboardController extends Controller
             'pendingLeaveRequests' => $leaveDetailsSummary['pendingLeaveRequests'],
             'birthdaysToday' => $birthdaysToday,
             'birthdaysTomorrow' => $birthdaysTomorrow,
+            'canViewAnnouncements' => $canViewAnnouncements,
+            'dashboardAnnouncementGroups' => $dashboardAnnouncementGroups,
             'employeeGroupings' => $employeeGroupings,
             'canApprovePendingRequests' => $canApprovePendingRequests,
             'pendingApprovalCount' => $canApprovePendingRequests

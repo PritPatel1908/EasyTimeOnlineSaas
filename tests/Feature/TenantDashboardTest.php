@@ -87,6 +87,23 @@ class TenantDashboardTest extends TestCase
             });
         }
 
+        Schema::create('announcements', function (Blueprint $table): void {
+            $table->id();
+            $table->text('message');
+            $table->string('attachment')->nullable();
+            $table->dateTime('from_date');
+            $table->dateTime('to_date');
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('announcement_department', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('announcement_id');
+            $table->unsignedBigInteger('department_id');
+            $table->timestamps();
+        });
+
         Schema::create('user_area', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
@@ -502,6 +519,8 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $this->assertTrue($response->getData()['canViewAnnouncements']);
+        $this->assertTrue($response->getData()['dashboardAnnouncementGroups']->isEmpty());
         $this->assertSame(['Employee 2'], $response->getData()['birthdaysToday']->pluck('name')->all());
         $this->assertSame(['Employee 3'], $response->getData()['birthdaysTomorrow']->pluck('name')->all());
         $this->assertSame('Designations', $response->getData()['birthdaysToday']->first()['designation']);
