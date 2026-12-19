@@ -2714,6 +2714,7 @@ if (document.getElementById('emp-department')) {
       'dashboard-widget-grid',
       'dashboard-widget-grid-secondary',
       'dashboard-widget-grid-tertiary',
+      'dashboard-widget-grid-quaternary',
       'dashboard-employee-overtime'
     ];
     var dashboardWidgetGrids = dashboardWidgetGridIds

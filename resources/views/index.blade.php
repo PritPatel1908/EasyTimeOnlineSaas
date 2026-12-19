@@ -61,6 +61,7 @@
     #dashboard-widget-grid,
     #dashboard-widget-grid-secondary,
     #dashboard-widget-grid-tertiary,
+    #dashboard-widget-grid-quaternary,
     #dashboard-employee-overtime {
         display: grid;
         grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -76,6 +77,7 @@
     #dashboard-widget-grid > *,
     #dashboard-widget-grid-secondary > *,
     #dashboard-widget-grid-tertiary > *,
+    #dashboard-widget-grid-quaternary > *,
     #dashboard-employee-overtime > * {
         width: auto;
         max-width: 100%;
@@ -928,6 +930,7 @@
         #dashboard-widget-grid,
         #dashboard-widget-grid-secondary,
         #dashboard-widget-grid-tertiary,
+        #dashboard-widget-grid-quaternary,
         #dashboard-employee-overtime {
             grid-template-columns: minmax(0, 1fr);
         }
@@ -935,6 +938,7 @@
         #dashboard-widget-grid > *,
         #dashboard-widget-grid-secondary > *,
         #dashboard-widget-grid-tertiary > *,
+        #dashboard-widget-grid-quaternary > *,
         #dashboard-employee-overtime > * {
             grid-column: 1 / -1 !important;
             width: 100% !important;
@@ -3493,14 +3497,45 @@
 
         </div>
 
-        <div class="row">
+        <div class="row" id="dashboard-widget-grid-quaternary"
+            data-dashboard-layout-user="{{ $currentUserId }}">
 
             <!-- Schedules -->
-            <div class="col-xxl-4 d-flex">
+            <div class="col-xxl-4 d-flex" data-dashboard-static-widget="schedules"
+                data-dashboard-widget-label="Schedules" data-dashboard-widget-width="4"
+                data-dashboard-widget-locked="false">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap">
-                        <h5 class="mb-2">Schedules</h5>
-                        <a href="{{url('candidates')}}" class="btn btn-light btn-md mb-2">View All</a>
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Schedules section" title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Schedules position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <div class="dashboard-widget-title-group">
+                            <h5 class="mb-2">Schedules</h5>
+                            <a href="{{url('candidates')}}" class="btn btn-light btn-md mb-2">View All</a>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Schedules card width">
+                                    <option value="12">1/1</option>
+                                    <option value="6">1/2</option>
+                                    <option value="4" selected>1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="4" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
                     </div>
                     <div class="card-body">
                         <div class="bg-light p-3 br-5 mb-4">
@@ -3587,11 +3622,42 @@
             <!-- /Schedules -->
 
             <!-- Recent Activities -->
-            <div class="col-xxl-4 col-xl-6 d-flex">
+            <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="recent-activities"
+                data-dashboard-widget-label="Recent Activities" data-dashboard-widget-width="4"
+                data-dashboard-widget-locked="false">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap">
-                        <h5 class="mb-2">Recent Activities</h5>
-                        <a href="{{url('activity')}}" class="btn btn-light btn-md mb-2">View All</a>
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Recent Activities section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Recent Activities position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <div class="dashboard-widget-title-group">
+                            <h5 class="mb-2">Recent Activities</h5>
+                            <a href="{{url('activity')}}" class="btn btn-light btn-md mb-2">View All</a>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Recent Activities card width">
+                                    <option value="12">1/1</option>
+                                    <option value="6">1/2</option>
+                                    <option value="4" selected>1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="4" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
                     </div>
                     <div class="card-body">
                         <div class="recent-item">
@@ -3709,11 +3775,38 @@
             <!-- /Recent Activities -->
 
             <!-- Birthdays -->
-            <div class="col-xxl-4 col-xl-6 d-flex">
+            <div class="col-xxl-4 col-xl-6 d-flex" data-dashboard-static-widget="birthdays"
+                data-dashboard-widget-label="Birthdays" data-dashboard-widget-width="4"
+                data-dashboard-widget-locked="false">
                 <div class="card flex-fill">
-                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Birthdays section" title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Birthdays position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
                         <h5 class="mb-2">Birthdays</h5>
-                        <a href="javascript:void(0);" class="btn btn-light btn-md mb-2">View All</a>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Birthdays card width">
+                                    <option value="12">1/1</option>
+                                    <option value="6">1/2</option>
+                                    <option value="4" selected>1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="4" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
                     </div>
                     <div class="card-body pb-1">
                         <h6 class="mb-2">Today</h6>
