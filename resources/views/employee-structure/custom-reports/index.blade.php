@@ -11,12 +11,12 @@
             <span class="alert-message"></span>
             <button type="button" class="btn-close" aria-label="Close"></button>
         </div>
-        <div class="d-flex justify-content-between page-breadcrumb mb-3">
+        <div class="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-3">
             <div>
                 <h2 class="mb-1">Custom Reports</h2>
                 <nav><ol class="breadcrumb mb-0"><li class="breadcrumb-item">Reports</li><li class="breadcrumb-item active">Custom Reports</li></ol></nav>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-md-0">
                 @if($canCreate)
                     <a class="btn btn-primary" href="{{ url('employee-structure/custom-reports/create') }}"><i class="ti ti-circle-plus me-2"></i>Add Custom Report</a>
                 @endif

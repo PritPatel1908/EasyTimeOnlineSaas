@@ -12,12 +12,12 @@
             <i class="ti ti-circle-check me-2 alert-icon"></i><span class="alert-message"></span>
             <button type="button" class="btn-close" aria-label="Close"></button>
         </div>
-        <div class="d-flex justify-content-between page-breadcrumb mb-3">
+        <div class="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-3">
             <div>
                 <h2 class="mb-1">Approval Flows</h2>
                 <nav><ol class="breadcrumb mb-0"><li class="breadcrumb-item">Employee Structure</li><li class="breadcrumb-item active">Approval Flows</li></ol></nav>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-md-0">
                 @if($canExport)<a class="btn btn-light" href="{{ url('employee-structure/approval-flows/export') }}"><i class="ti ti-file-export me-2"></i>Export</a>@endif
                 @if($canImport)<button class="btn btn-light" data-bs-toggle="modal" data-bs-target="#import_approval_flow_modal"><i class="ti ti-file-import me-2"></i>Import</button>@endif
                 @if($canCreate)<a class="btn btn-primary" href="{{ url('employee-structure/approval-flows/create') }}"><i class="ti ti-circle-plus me-2"></i>Add Approval Flow</a>@endif

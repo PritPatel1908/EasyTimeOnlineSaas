@@ -12,7 +12,7 @@
     <div class="content">
         @include('partials.flash-alerts')
 
-        <div class="d-flex justify-content-between page-breadcrumb mb-3">
+        <div class="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-3">
             <div>
                 <h2 class="mb-1">Attendance Logs</h2>
                 <nav>
@@ -22,7 +22,7 @@
                     </ol>
                 </nav>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-md-0">
                 @if ($canDelete)
                     <a href="{{ request()->fullUrlWithQuery(['deleted' => $showDeleted ? 0 : 1]) }}" class="btn btn-light">
                         <i class="ti ti-trash me-2"></i>{{ $showDeleted ? 'Active Punches' : 'Deleted Punches' }}
