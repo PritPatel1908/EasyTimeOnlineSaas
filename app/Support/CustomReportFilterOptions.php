@@ -48,7 +48,7 @@ final class CustomReportFilterOptions
     }
 
     /**
-     * @return array<string, array{label: string, options: array<int, array{id: int, label: string}>}>
+     * @return array<string, array{label: string, options: array<int, array{id: int, label: string, code?: string}>}>
      */
     public static function forForm(): array
     {
@@ -80,6 +80,7 @@ final class CustomReportFilterOptions
                 ->map(static fn (User $employee): array => [
                     'id' => (int) $employee->id,
                     'label' => trim(($employee->code ? $employee->code.' - ' : '').$employee->name),
+                    'code' => (string) ($employee->code ?? ''),
                 ])->all(),
         ];
 

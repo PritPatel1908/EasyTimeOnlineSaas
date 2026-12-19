@@ -239,7 +239,7 @@
                     <label class="form-label" for="custom_report_filter_{{ $filterKey }}">{{ $filterGroup['label'] }}</label>
                     <select id="custom_report_filter_{{ $filterKey }}" class="form-control" data-report-filter="{{ $filterKey }}" multiple>
                         @foreach($filterGroup['options'] as $option)
-                            <option value="{{ $option['id'] }}" @selected(in_array((string) $option['id'], $selectedFilterIds, true))>{{ $option['label'] }}</option>
+                            <option value="{{ $option['id'] }}" @if($filterKey === 'employee_ids') data-code="{{ $option['code'] ?? '' }}" @endif @selected(in_array((string) $option['id'], $selectedFilterIds, true))>{{ $option['label'] }}</option>
                         @endforeach
                     </select>
                 </div>

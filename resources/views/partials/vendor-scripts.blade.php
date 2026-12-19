@@ -41,6 +41,7 @@
     <script src="{{URL::asset('build/plugins/flatpickr/flatpickr.min.js')}}"></script>
     <script src="{{URL::asset('build/plugins/tom-select/tom-select.complete.min.js')}}"></script>
 @endif
+<script src="{{ URL::asset('build/js/multiselect-paste.js') }}?v={{ filemtime(public_path('build/js/multiselect-paste.js')) }}"></script>
 
 @if (Route::is(['add-invoices', 'edit-invoices', 'file-manager', 'group-video-call', 'invoice-details', 'invoices', 'manage-jobs', 'payslip', 'promotion', 'resignation', 'termination']))
     <!-- Color Picker JS -->
