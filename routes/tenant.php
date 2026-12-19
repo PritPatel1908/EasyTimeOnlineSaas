@@ -123,6 +123,8 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                     ->name('tenant.cronjob.destroy');
 
                 Route::get('/dashboard', [DashboardController::class, 'index'])->name('tenant.dashboard');
+                Route::get('/dashboard/birthday-wishes', [DashboardController::class, 'birthdayWishes'])
+                    ->name('tenant.dashboard.birthday-wishes');
                 Route::get('/calendar', [CalendarEventController::class, 'index'])
                     ->middleware('tenant.permission:AttendanceLog,read')
                     ->name('calendar');

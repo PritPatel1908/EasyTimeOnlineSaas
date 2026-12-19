@@ -7,7 +7,11 @@ use App\Models\Tenant\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use App\Services\Tenant\BirthdayQuoteService;
+use App\Services\Tenant\BirthdayWishService;
 use Illuminate\Http\Request;
 use Tests\TestCase;
 
@@ -232,6 +236,9 @@ class TenantDashboardTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ])->all());
+        DB::table('users')->where('id', 2)->update([
+            'profile_pic' => 'employee-profiles/birthday.png',
+        ]);
         DB::table('user_area')->insert([
             ['user_id' => 2, 'area_id' => 1, 'created_at' => now(), 'updated_at' => now()],
         ]);
@@ -495,6 +502,15 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $this->assertSame(['Employee 2'], $response->getData()['birthdaysToday']->pluck('name')->all());
+        $this->assertSame(['Employee 3'], $response->getData()['birthdaysTomorrow']->pluck('name')->all());
+        $this->assertSame('Designations', $response->getData()['birthdaysToday']->first()['designation']);
+        $this->assertSame(
+            tenant_asset('employee-profiles/birthday.png'),
+            $response->getData()['birthdaysToday']->first()['profile_pic_url'],
+        );
+        $this->assertSame('Employee', $response->getData()['birthdaysTomorrow']->first()['designation']);
+        $this->assertNull($response->getData()['birthdaysTomorrow']->first()['profile_pic_url']);
         $this->assertSame([
             'today' => '0h 00m',
             'week' => '0h 00m',
@@ -669,8 +685,6 @@ class TenantDashboardTest extends TestCase
             'joined_on' => '15 Jun 2020',
         ], $response->getData()['employeeProfile']);
         $this->assertSame('today', $response->getData()['employeeStatusPeriod']);
-        $this->assertSame(['Employee 2'], $response->getData()['birthdaysToday']->pluck('name')->all());
-        $this->assertSame(['Employee 3'], $response->getData()['birthdaysTomorrow']->pluck('name')->all());
         $this->assertTrue($response->getData()['canApprovePendingRequests']);
         $this->assertSame(0, $response->getData()['pendingApprovalCount']);
         $this->assertCount(5, $response->getData()['requestDashboardSummary']['categories']);
@@ -905,5 +919,29 @@ class TenantDashboardTest extends TestCase
             '13:00',
             collect($attendanceDaySummary['segments'])->firstWhere('start', '12:00')['end'],
         );
+    }
+
+    public function test_birthday_wishes_endpoint_returns_api_quotes_and_generates_tenant_route(): void
+    {
+        Cache::store('file')->forget(BirthdayQuoteService::CACHE_KEY.'.'.app()->environment());
+        Http::fake([
+            'https://zenquotes.io/api/quotes' => Http::response([
+                ['q' => 'A joyful year is waiting for you.', 'a' => 'API Author One'],
+                ['q' => 'Celebrate every wonderful moment.', 'a' => 'API Author Two'],
+            ]),
+        ]);
+
+        $route = route('tenant.dashboard.birthday-wishes', ['tenant' => 'indinf']);
+        $response = app(DashboardController::class)->birthdayWishes(
+            Request::create('/dashboard/birthday-wishes?count=2', 'GET'),
+            app(BirthdayWishService::class),
+        );
+
+        $this->assertStringEndsWith('/dashboard/birthday-wishes', $route);
+        $this->assertEqualsCanonicalizing([
+            'A joyful year is waiting for you. - API Author One',
+            'Celebrate every wonderful moment. - API Author Two',
+        ], $response->getData(true)['wishes']);
+        Http::assertSentCount(1);
     }
 }

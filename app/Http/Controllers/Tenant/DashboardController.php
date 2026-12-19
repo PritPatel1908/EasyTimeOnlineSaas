@@ -28,6 +28,7 @@ use App\Models\Tenant\ShiftMuster;
 use App\Models\Tenant\Team;
 use App\Models\Tenant\Unit;
 use App\Models\Tenant\User;
+use App\Services\Tenant\BirthdayWishService;
 use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
 use App\Support\TenantPermissions;
@@ -42,6 +43,17 @@ use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    public function birthdayWishes(Request $request, BirthdayWishService $birthdayWishService): JsonResponse
+    {
+        $validated = $request->validate([
+            'count' => ['required', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        return response()->json([
+            'wishes' => $birthdayWishService->wishesFor((int) $validated['count']),
+        ]);
+    }
+
     public function index(): View
     {
         $tenantId = (string) tenant('id');
@@ -79,16 +91,16 @@ class DashboardController extends Controller
             'attendance_overview_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
         ])['attendance_overview_period'] ?? 'today';
         $activeEmployees = User::query()
-            ->where('id', '!=', 1)
+            ->where('user_type', 'employee')
             ->whereNull('left_date')
             ->where('is_inactive', false);
-        $birthdaysForDate = static function ($date) use ($activeEmployees) {
+        $birthdaysForDate = function ($date) use ($activeEmployees) {
             return (clone $activeEmployees)
                 ->whereMonth('dob', $date->month)
                 ->whereDay('dob', $date->day)
                 ->orderBy('id')
-                ->get(['id', 'name', 'fname', 'mname', 'lname'])
-                ->map(static function (User $employee): array {
+                ->get(['id', 'name', 'fname', 'mname', 'lname', 'profile_pic', 'designation_id'])
+                ->map(function (User $employee): array {
                     $name = $employee->name ?: trim(implode(' ', array_filter([
                         $employee->fname,
                         $employee->mname,
@@ -98,11 +110,48 @@ class DashboardController extends Controller
                     return [
                         'id' => $employee->id,
                         'name' => $name !== '' ? $name : 'Employee '.$employee->id,
+                        'profile_pic' => $employee->profile_pic,
+                        'designation_ids' => $this->idsFrom($employee->designation_id),
                     ];
                 });
         };
         $birthdaysToday = $birthdaysForDate($today);
         $birthdaysTomorrow = $birthdaysForDate($tomorrow);
+        $birthdayDesignationIds = $birthdaysToday
+            ->concat($birthdaysTomorrow)
+            ->flatMap(static fn (array $birthday): array => $birthday['designation_ids'])
+            ->unique()
+            ->values();
+        $birthdayDesignationNames = $birthdayDesignationIds->isNotEmpty()
+            ? Designation::query()
+                ->whereIn('id', $birthdayDesignationIds)
+                ->orderBy('name')
+                ->pluck('name', 'id')
+            : collect();
+        $todayBirthdayCount = $birthdaysToday->count();
+        $allBirthdays = $birthdaysToday->concat($birthdaysTomorrow);
+        $birthdays = $allBirthdays->values()->map(
+            static function (array $birthday) use ($birthdayDesignationNames): array {
+                $profilePicUrl = $birthday['profile_pic']
+                    ? (\Illuminate\Support\Str::startsWith($birthday['profile_pic'], ['http://', 'https://'])
+                        ? $birthday['profile_pic']
+                        : tenant_asset($birthday['profile_pic']))
+                    : null;
+                $designation = collect($birthday['designation_ids'])
+                    ->map(static fn (int $id): ?string => $birthdayDesignationNames->get($id))
+                    ->filter()
+                    ->implode(', ');
+
+                return [
+                    'id' => $birthday['id'],
+                    'name' => $birthday['name'],
+                    'profile_pic_url' => $profilePicUrl,
+                    'designation' => $designation !== '' ? $designation : 'Employee',
+                ];
+            },
+        );
+        $birthdaysToday = $birthdays->take($todayBirthdayCount)->values();
+        $birthdaysTomorrow = $birthdays->slice($todayBirthdayCount)->values();
         $employees = User::query()
             ->with('areas:id')
             ->where('user_type', 'employee')

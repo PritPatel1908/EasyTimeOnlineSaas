@@ -3808,25 +3808,103 @@
                             </div>
                         </div>
                     </div>
-                    <div class="card-body pb-1">
-                        <h6 class="mb-2">Today</h6>
-                        @forelse ($birthdaysToday as $birthday)
-                            <div class="p-2 border border-dashed rounded mb-2 birthday-card active">
-                                <span class="avatar avatar-xs me-2"><i class="ti ti-cake"></i></span>
-                                <span>{{ $birthday['name'] }}</span>
+                    <div class="card-body pb-1"
+                        data-birthday-wishes-url="{{ route('tenant.dashboard.birthday-wishes', ['tenant' => tenant('id')]) }}">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <h6 class="mb-0">Today</h6>
+                            @if ($birthdaysToday->count() > 1)
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-white border btn-sm"
+                                        data-bs-target="#birthday-today-carousel" data-bs-slide="prev"
+                                        aria-label="Previous today's birthdays" title="Previous">
+                                        <i class="ti ti-chevron-left"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-white border btn-sm"
+                                        data-bs-target="#birthday-today-carousel" data-bs-slide="next"
+                                        aria-label="Next today's birthdays" title="Next">
+                                        <i class="ti ti-chevron-right"></i>
+                                    </button>
+                                </div>
+                            @endif
+                        </div>
+                        @if ($birthdaysToday->isNotEmpty())
+                            <div id="birthday-today-carousel" class="carousel slide"
+                                data-bs-touch="true" data-bs-pause="hover"
+                                @if ($birthdaysToday->count() > 1) data-bs-ride="carousel" data-bs-interval="5000" @endif>
+                                <div class="carousel-inner">
+                                    @foreach ($birthdaysToday as $birthday)
+                                        <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
+                                            <div class="p-2 border border-dashed rounded mb-2 birthday-card active d-flex align-items-center gap-2">
+                                                <span class="avatar avatar-lg avatar-rounded flex-shrink-0">
+                                                    <img src="{{ $birthday['profile_pic_url'] ?: URL::asset('build/img/profiles/avatar-24.jpg') }}"
+                                                        alt="{{ $birthday['name'] }}">
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <p class="fw-semibold mb-0 text-truncate">{{ $birthday['name'] }}</p>
+                                                    <p class="fs-13 text-white-50 mb-1 text-truncate">{{ $birthday['designation'] }}</p>
+                                                    <p class="fs-13 mb-0">
+                                                        <i class="ti ti-cake me-1"></i><span data-birthday-wish="today">Happy Birthday! Wishing you a joyful day and a wonderful year ahead.</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
-                        @empty
+                        @else
                             <p class="text-muted mb-3">No birthdays today</p>
-                        @endforelse
-                        <h6 class="mb-2">Tomorrow</h6>
-                        @forelse ($birthdaysTomorrow as $birthday)
-                            <div class="p-2 border border-dashed rounded mb-2 birthday-card">
-                                <span class="avatar avatar-xs me-2"><i class="ti ti-cake"></i></span>
-                                <span>{{ $birthday['name'] }}</span>
+                        @endif
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <h6 class="mb-0">Tomorrow</h6>
+                            @if ($birthdaysTomorrow->count() > 1)
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-white border btn-sm"
+                                        data-bs-target="#birthday-tomorrow-carousel" data-bs-slide="prev"
+                                        aria-label="Previous tomorrow's birthdays" title="Previous">
+                                        <i class="ti ti-chevron-left"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-white border btn-sm"
+                                        data-bs-target="#birthday-tomorrow-carousel" data-bs-slide="next"
+                                        aria-label="Next tomorrow's birthdays" title="Next">
+                                        <i class="ti ti-chevron-right"></i>
+                                    </button>
+                                </div>
+                            @endif
+                        </div>
+                        @if ($birthdaysTomorrow->isNotEmpty())
+                            <div id="birthday-tomorrow-carousel" class="carousel slide"
+                                data-bs-touch="true" data-bs-pause="hover"
+                                @if ($birthdaysTomorrow->count() > 1) data-bs-ride="carousel" data-bs-interval="5000" @endif>
+                                <div class="carousel-inner">
+                                    @foreach ($birthdaysTomorrow as $birthday)
+                                        <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
+                                            <div class="p-2 border border-dashed rounded mb-2 birthday-card d-flex align-items-center gap-2">
+                                                <span class="avatar avatar-lg avatar-rounded flex-shrink-0">
+                                                    <img src="{{ $birthday['profile_pic_url'] ?: URL::asset('build/img/profiles/avatar-24.jpg') }}"
+                                                        alt="{{ $birthday['name'] }}">
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <p class="fw-semibold mb-0 text-truncate">{{ $birthday['name'] }}</p>
+                                                    <p class="fs-13 text-muted mb-1 text-truncate">{{ $birthday['designation'] }}</p>
+                                                    <p class="fs-13 mb-0">
+                                                        <i class="ti ti-cake me-1"></i><span data-birthday-wish="tomorrow">Early birthday wishes! May the year ahead bring you plenty of happiness.</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
-                        @empty
+                        @else
                             <p class="text-muted mb-3">No birthdays tomorrow</p>
-                        @endforelse
+                        @endif
+                        {{-- <p class="text-muted fs-12 mt-3 mb-0">
+                            Inspirational quotes provided by
+                            <a href="https://zenquotes.io/" target="_blank" rel="noopener noreferrer">ZenQuotes API</a>
+                        </p> --}}
+                        <p class="text-muted fs-12 mt-3 mb-0 d-none" data-birthday-wishes-status role="status">
+                            Birthday wishes could not be refreshed.
+                        </p>
                     </div>
                 </div>
             </div>
@@ -5799,6 +5877,55 @@
                     });
                 });
             </script>
+    @endpush
+
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var birthdayWishContainer = document.querySelector('[data-birthday-wishes-url]');
+                var birthdayWishElements = document.querySelectorAll('[data-birthday-wish]');
+                if (!birthdayWishContainer || birthdayWishElements.length === 0) {
+                    return;
+                }
+
+                var wishesUrl = new URL(birthdayWishContainer.dataset.birthdayWishesUrl, window.location.origin);
+                wishesUrl.searchParams.set('count', String(birthdayWishElements.length));
+
+                fetch(wishesUrl.toString(), {
+                    headers: { 'Accept': 'application/json' }
+                })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Birthday wishes request failed with status ' + response.status);
+                        }
+
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        if (!Array.isArray(data.wishes) || data.wishes.length !== birthdayWishElements.length) {
+                            throw new Error('Birthday wishes response had an unexpected format.');
+                        }
+
+                        data.wishes.forEach(function (wish, index) {
+                            if (typeof wish !== 'string' || wish.trim() === '') {
+                                throw new Error('Birthday wishes response contained an invalid wish.');
+                            }
+
+                            var prefix = birthdayWishElements[index].dataset.birthdayWish === 'tomorrow'
+                                ? 'Early birthday wishes! '
+                                : 'Happy Birthday! ';
+                            birthdayWishElements[index].textContent = prefix + wish;
+                        });
+                    })
+                    .catch(function (error) {
+                        console.error('Unable to refresh birthday wishes.', error);
+                        var status = birthdayWishContainer.querySelector('[data-birthday-wishes-status]');
+                        if (status) {
+                            status.classList.remove('d-none');
+                        }
+                    });
+            });
+        </script>
     @endpush
 
 @endsection
