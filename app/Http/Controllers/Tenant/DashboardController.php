@@ -35,6 +35,7 @@ use App\Models\Tenant\User;
 use App\Services\Tenant\BirthdayWishService;
 use App\Services\Tenant\DashboardRequestSummary;
 use App\Services\Tenant\PendingApprovalQuery;
+use App\Support\LivePunchPayload;
 use App\Support\TenantPermissions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -88,24 +89,9 @@ class DashboardController extends Controller
             ]);
         }
 
-        $employeeName = $log->user
-            ? (trim((string) ($log->user->name ?: implode(' ', array_filter([
-                $log->user->fname,
-                $log->user->mname,
-                $log->user->lname,
-            ])))))
-            : '';
-
         return response()->json([
             'enabled' => true,
-            'punch' => [
-                'id' => $log->id,
-                'employee_name' => $employeeName !== '' ? $employeeName : ('Employee '.($log->user_code ?: $log->user_id)),
-                'direction' => $log->is_out ? 'OUT' : 'IN',
-                'datetime' => $log->datetime?->format('d-m-Y h:i A'),
-                'machine_name' => $log->machine?->name
-                    ?? ($log->dms_device_id ? 'Device #'.$log->dms_device_id : '—'),
-            ],
+            'punch' => LivePunchPayload::fromLog($log),
         ]);
     }
 
@@ -779,9 +765,18 @@ class DashboardController extends Controller
             'joined_on' => $user?->join_date?->format('d M Y') ?? 'Not provided',
         ];
 
+        $livePunchEnabled = (string) GeneralConfiguration::query()
+            ->where('key', 'show_live_punch_pop_up')
+            ->value('value') === '1';
+        $livePunchCursor = $livePunchEnabled
+            ? (int) (AttendanceLog::query()->max('id') ?? 0)
+            : 0;
+
         return view('index', array_merge([
             'tenantId' => $tenantId,
             'domain' => request()->getHost(),
+            'livePunchEnabled' => $livePunchEnabled,
+            'livePunchCursor' => $livePunchCursor,
             'currentUserId' => $user?->getAuthIdentifier() ?? 'anonymous',
             'currentUserName' => $userName !== '' ? $userName : 'User',
             'currentUserProfilePic' => $user?->profile_pic,

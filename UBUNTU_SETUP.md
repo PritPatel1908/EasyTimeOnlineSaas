@@ -34,6 +34,55 @@ Check PHP:
 php -v
 ```
 
+Realtime central notifications are queued on `database:default`, so also
+configure a central worker:
+
+```ini
+[program:laravel-central-queue]
+command=php /var/www/easytimeonline/artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600
+directory=/var/www/easytimeonline
+autostart=true
+autorestart=true
+startsecs=10
+stopwaitsecs=3700
+user=www-data
+redirect_stderr=true
+stdout_logfile=/var/www/easytimeonline/storage/logs/central-queue-worker.log
+```
+
+## Reverb WebSocket server
+
+The app's live-punch and notification updates require a long-running Reverb
+process in addition to the queue workers. Add a Supervisor program:
+
+```ini
+[program:laravel-reverb]
+command=php /var/www/easytimeonline/artisan reverb:start --host=0.0.0.0 --port=8080
+directory=/var/www/easytimeonline
+autostart=true
+autorestart=true
+startsecs=10
+stopwaitsecs=10
+user=www-data
+redirect_stderr=true
+stdout_logfile=/var/www/easytimeonline/storage/logs/reverb.log
+```
+
+Set `BROADCAST_CONNECTION=reverb`, configure the `REVERB_*` credentials, and
+set `VITE_REVERB_*` to the public WebSocket hostname and HTTPS port before
+running `npm run build`. Configure Nginx (or the TLS-terminating proxy) to
+forward WebSocket upgrades from the public `wss://` endpoint to Reverb on
+`127.0.0.1:8080`; keep the internal Reverb port closed to the public internet.
+Restrict `REVERB_ALLOWED_ORIGINS` to the SaaS app domains where possible.
+
+Reload Supervisor after adding the programs:
+
+```bash
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl status
+```
+
 ---
 
 ## 2. Install Composer

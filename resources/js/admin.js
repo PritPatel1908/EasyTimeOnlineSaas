@@ -1,3 +1,30 @@
+import Echo from 'laravel-echo';
+import Pusher from 'pusher-js';
+
+window.Pusher = Pusher;
+
+const reverbAppKey = import.meta.env.VITE_REVERB_APP_KEY;
+const reverbScheme = import.meta.env.VITE_REVERB_SCHEME || window.location.protocol.replace(':', '');
+
+if (
+	reverbAppKey
+	&& !window.Echo
+	&& document.querySelector('[data-notification-panel], [data-live-punch-channel]')
+) {
+	window.Echo = new Echo({
+		broadcaster: 'reverb',
+		key: reverbAppKey,
+		wsHost: import.meta.env.VITE_REVERB_HOST || window.location.hostname,
+		wsPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
+		wssPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
+		forceTLS: reverbScheme === 'https',
+		enabledTransports: ['ws', 'wss'],
+		authEndpoint: '/broadcasting/auth',
+	});
+}
+
+window.notificationFeedRealtimeConnected = false;
+
 function getValidationError(field) {
 	if (!field.form || !field.name) {
 		return null;
@@ -481,7 +508,47 @@ function renderNotificationList(items) {
 	list.innerHTML = '<li><span class="dropdown-item px-2 py-2"><strong>Notifications</strong></span></li>' + rows + viewAllLink;
 }
 
-function refreshNotifications() {
+function applyNotificationFeed(payload) {
+	const count = Number(payload.count || 0);
+	const countNode = document.querySelector('[data-notification-count]');
+	const importPage = document.querySelector('form[data-import-form="true"]');
+	const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+	const completedImport = (payload.items || []).find((item) => {
+		const notificationPath = new URL(item.url || '', window.location.origin).pathname.replace(/\/+$/, '') || '/';
+
+		return item.type === 'import'
+			&& notificationPath === currentPath;
+	});
+
+	if (completedImport?.id && !importPage) {
+		const refreshKey = `import-refresh-${completedImport.id}`;
+
+		if (!sessionStorage.getItem(refreshKey)) {
+			sessionStorage.setItem(refreshKey, '1');
+			window.location.reload();
+			return;
+		}
+	}
+
+	if (countNode) {
+		countNode.textContent = String(count);
+		countNode.hidden = count === 0;
+	}
+
+	if (count === 0 && !countNode) {
+		return;
+	}
+
+	renderNotificationList(payload.items || []);
+	window.dispatchEvent(new CustomEvent('notification-feed:updated', { detail: payload }));
+}
+
+function refreshNotifications(payload) {
+	if (payload) {
+		applyNotificationFeed(payload);
+		return;
+	}
+
 	const panel = document.querySelector('[data-notification-panel]');
 
 	if (!panel) {
@@ -508,37 +575,7 @@ function refreshNotifications() {
 			return response.json();
 		})
 		.then((payload) => {
-			const count = Number(payload.count || 0);
-			const countNode = document.querySelector('[data-notification-count]');
-			const importPage = document.querySelector('form[data-import-form="true"]');
-			const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-			const completedImport = (payload.items || []).find((item) => {
-				const notificationPath = new URL(item.url || '', window.location.origin).pathname.replace(/\/+$/, '') || '/';
-
-				return item.type === 'import'
-					&& notificationPath === currentPath;
-			});
-
-			if (completedImport?.id && !importPage) {
-				const refreshKey = `import-refresh-${completedImport.id}`;
-
-				if (!sessionStorage.getItem(refreshKey)) {
-					sessionStorage.setItem(refreshKey, '1');
-					window.location.reload();
-					return;
-				}
-			}
-
-			if (countNode) {
-				countNode.textContent = String(count);
-				countNode.hidden = count === 0;
-			}
-
-			if (count === 0 && !countNode) {
-				return;
-			}
-
-			renderNotificationList(payload.items || []);
+			applyNotificationFeed(payload);
 		})
 		.catch(() => {
 			// Ignore polling errors so the page remains usable.
@@ -626,14 +663,87 @@ document.addEventListener('DOMContentLoaded', () => {
 		return;
 	}
 
-	refreshNotifications();
-
 	const refreshInterval = Number(panel.dataset.refreshInterval || 15000);
-	window.setInterval(refreshNotifications, refreshInterval);
+	let fallbackTimer = null;
+	let connectionTimeout = null;
+	let hasSubscribed = false;
+	let fallbackWasUsed = false;
+	const setRealtimeConnected = (connected) => {
+		if (window.notificationFeedRealtimeConnected === connected) {
+			return;
+		}
 
-	window.addEventListener('pageshow', refreshNotifications);
+		window.notificationFeedRealtimeConnected = connected;
+		window.dispatchEvent(new CustomEvent('notification-feed:connection', {
+			detail: { connected },
+		}));
+	};
+	const startFallbackPolling = () => {
+		setRealtimeConnected(false);
+
+		if (fallbackTimer === null) {
+			fallbackWasUsed = true;
+			refreshNotifications();
+			fallbackTimer = window.setInterval(refreshNotifications, refreshInterval);
+		}
+	};
+	const scheduleFallbackPolling = () => {
+		if (fallbackTimer === null && connectionTimeout === null) {
+			connectionTimeout = window.setTimeout(() => {
+				connectionTimeout = null;
+				startFallbackPolling();
+			}, 5000);
+		}
+	};
+	const stopFallbackPolling = () => {
+		window.clearTimeout(connectionTimeout);
+		connectionTimeout = null;
+		setRealtimeConnected(true);
+
+		if (fallbackTimer !== null) {
+			window.clearInterval(fallbackTimer);
+			fallbackTimer = null;
+		}
+	};
+	const channelName = panel.dataset.notificationChannel;
+
+	if (!window.Echo || !channelName) {
+		startFallbackPolling();
+	} else {
+		window.Echo.private(channelName)
+			.listen('.notification.feed.updated', refreshNotifications)
+			.subscribed(() => {
+				const shouldCatchUp = hasSubscribed || fallbackWasUsed;
+				hasSubscribed = true;
+				stopFallbackPolling();
+				if (shouldCatchUp) {
+					refreshNotifications();
+				}
+			})
+			.error(scheduleFallbackPolling);
+
+		const connection = window.Echo.connector.pusher?.connection;
+
+		connection?.bind('state_change', (states) => {
+			if (states.current !== 'connected' && hasSubscribed) {
+				scheduleFallbackPolling();
+			}
+		});
+
+		scheduleFallbackPolling();
+	}
+
+	window.addEventListener('pageshow', () => {
+		if (!window.notificationFeedRealtimeConnected && fallbackTimer !== null) {
+			refreshNotifications();
+		}
+	});
 	document.addEventListener('visibilitychange', () => {
-		if (document.visibilityState === 'visible') {
+		if (
+			document.visibilityState === 'visible'
+			&& !window.notificationFeedRealtimeConnected
+			&& fallbackTimer !== null
+		) {
 			refreshNotifications();
 		}
 	});

@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Central;
 
 use App\Http\Controllers\Controller;
+use App\Support\NotificationFeed;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class AdminNotificationController extends Controller
 {
-    public function poll(): JsonResponse
+    public function poll(NotificationFeed $notificationFeed): JsonResponse
     {
         $user = Auth::guard('tenant')->user() ?? Auth::user();
 
@@ -22,20 +23,7 @@ class AdminNotificationController extends Controller
             ]);
         }
 
-        $notifications = $user->unreadNotifications()->limit(5)->get();
-
-        return response()->json([
-            'count' => $notifications->count(),
-            'items' => $notifications->map(fn ($notification) => [
-                'id'           => $notification->id,
-                'title'        => data_get($notification->data, 'title', 'Notification'),
-                'message'      => data_get($notification->data, 'message', ''),
-                'url'          => data_get($notification->data, 'url', '#'),
-                'detail_url'   => url('/notifications/' . $notification->id),
-                'download_url' => data_get($notification->data, 'download_url'),
-                'type'         => data_get($notification->data, 'type'),
-            ])->values()->all(),
-        ]);
+        return response()->json($notificationFeed->snapshot($user));
     }
 
     /**
@@ -45,7 +33,7 @@ class AdminNotificationController extends Controller
      * Called by the import-poll partial once it detects an import completion
      * notification so the same notification does not fire again on subsequent polls.
      */
-    public function markRead(Request $request): JsonResponse
+    public function markRead(Request $request, NotificationFeed $notificationFeed): JsonResponse
     {
         $user = Auth::guard('tenant')->user() ?? Auth::user();
 
@@ -64,6 +52,10 @@ class AdminNotificationController extends Controller
             ->get()
             ->each(fn ($n) => $n->markAsRead())
             ->count();
+
+        if ($count > 0) {
+            $notificationFeed->broadcast($user);
+        }
 
         return response()->json(['marked' => $count]);
     }

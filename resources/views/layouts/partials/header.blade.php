@@ -25,7 +25,7 @@
         <div class="navbar-right ml-auto">
             <ul class="ml-auto p-0 m-0 list-unstyled d-flex">
                 <li class="mr-1 d-inline-block my-auto"><div id="options" data-input-name="country2" data-selected-country="US"></div></li>
-                <li class="dropdown align-self-center mr-1" data-notification-panel data-notification-poll-url="{{ url('/notifications/poll') }}" data-refresh-interval="15000">
+                <li class="dropdown align-self-center mr-1" data-notification-panel data-notification-poll-url="{{ url('/notifications/poll') }}" data-notification-channel="{{ $notificationChannel }}" data-refresh-interval="15000">
                     <a href="#" class="nav-link px-2" data-toggle="dropdown">
                         <i class="icon-bell h4"></i>
                         @if ($adminNotifications->isNotEmpty())

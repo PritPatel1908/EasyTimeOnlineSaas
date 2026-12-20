@@ -57,6 +57,25 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 
+## Realtime updates
+
+Live punches and notification feeds use Laravel Reverb private channels. Run the
+Reverb server alongside the central and tenant queue workers:
+
+```bash
+php artisan reverb:start
+```
+
+Tenant broadcast jobs use `database_tenant:notifications`; central notification
+broadcast jobs use `database:default`. Both queue workers must be running. When
+the WebSocket connection is unavailable, the dashboard and notification UI fall
+back to their existing HTTP endpoints at a reduced polling rate.
+
+Set the `REVERB_*` and `VITE_REVERB_*` values in `.env` for the public WebSocket
+host, then rebuild assets with `npm run build`. In production, run Reverb under
+a process manager and proxy secure WebSocket traffic (`wss://`) through the
+web server. Restrict allowed origins to the app's domains.
+
 ## Queue
 
 # Central jobs

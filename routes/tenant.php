@@ -56,6 +56,7 @@ use App\Http\Controllers\Tenant\WeekOffSwapApplicationController;
 use App\Http\Middleware\EnsureActiveDomain;
 use App\Http\Middleware\EnsureValidTenantLicense;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Broadcast;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
@@ -90,6 +91,8 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
             EnsureActiveDomain::class,
             EnsureValidTenantLicense::class,
         ])->group(function () {
+            Broadcast::routes(['middleware' => ['auth:tenant']]);
+
             Route::post('/license', [LicenseController::class, 'update'])->name('tenant.license.update');
             Route::get('/email/verify/{id}/{hash}', [SettingsController::class, 'verifyEmail'])
                 ->middleware('signed')

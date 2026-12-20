@@ -10,6 +10,7 @@ use App\Http\Controllers\Central\AdminSectionController;
 use App\Http\Controllers\Central\AdminTenantController;
 use App\Http\Controllers\Central\AdminUserController;
 use App\Http\Controllers\Central\AuthController;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 $centralDomains = array_values(array_unique(array_filter([
@@ -19,6 +20,10 @@ $centralDomains = array_values(array_unique(array_filter([
 ])));
 
 foreach ($centralDomains as $centralDomain) {
+    Route::domain($centralDomain)
+        ->middleware('web')
+        ->group(fn () => Broadcast::routes(['middleware' => ['auth:web']]));
+
     Route::domain($centralDomain)->get('/', function () {
         return view('welcome');
     });

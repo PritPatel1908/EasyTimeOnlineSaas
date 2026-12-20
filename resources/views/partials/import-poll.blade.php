@@ -1,5 +1,5 @@
 {{--
-    Generic import AJAX + notification-poll + table-reload partial.
+    Generic import AJAX + notification-realtime + table-reload partial.
 
     HOW TO USE ON ANY PAGE
     ──────────────────────
@@ -28,7 +28,7 @@
     'use strict';
 
     var POLL_URL      = '{{ url('/notifications/poll') }}';
-    var POLL_MS     = 3000;   // poll every 3 s
+    var POLL_MS     = 3000;   // fallback poll every 3 s when realtime is unavailable
     var MAX_RETRIES = 100;    // stop after ~5 min
 
     /* ─────────────────────────── helpers ─────────────────────────── */
@@ -128,43 +128,97 @@
 
     function startPolling(urlMatch, alertEl, label) {
         var retries = 0;
+        var interval = null;
+        var timeout = null;
+        var finished = false;
 
-        var interval = setInterval(function () {
+        function stopWaiting() {
+            finished = true;
+
+            if (interval !== null) clearInterval(interval);
+            if (timeout !== null) clearTimeout(timeout);
+            window.removeEventListener('notification-feed:updated', onFeedUpdated);
+            window.removeEventListener('notification-feed:connection', onConnectionChanged);
+        }
+
+        function completeImport(notification) {
+            if (finished) return;
+
+            stopWaiting();
+            var message = (notification.message || (label || 'Import') + ' completed.')
+                + ' Table has been refreshed.';
+            sessionStorage.setItem('import-completed-message', JSON.stringify({
+                path: window.location.pathname,
+                message: message,
+            }));
+            window.location.reload();
+        }
+
+        function checkNotifications(data) {
+            var items = data.items || [];
+            var found = items.find(function (item) {
+                return item.type === 'import'
+                    && notificationUrlMatches(item.url, urlMatch);
+            });
+
+            if (found) completeImport(found);
+        }
+
+        function pollOnce() {
+            if (finished) return;
             retries++;
 
             fetch(POLL_URL, { headers: { 'Accept': 'application/json' } })
                 .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    var items = data.items || [];   // NOTE: endpoint returns "items", not "notifications"
-
-                    var found = items.filter(function (item) {
-                        return item.type === 'import'
-                            && notificationUrlMatches(item.url, urlMatch);
-                    });
-
-                    if (found.length > 0) {
-                        clearInterval(interval);
-                        var message = (found[0].message || (label || 'Import') + ' completed.')
-                            + ' Table has been refreshed.';
-                        sessionStorage.setItem('import-completed-message', JSON.stringify({
-                            path: window.location.pathname,
-                            message: message,
-                        }));
-                        window.location.reload();
-                    }
-                })
+                .then(checkNotifications)
                 .catch(function (err) {
                     console.warn('[import-poll] poll error:', err);
                 });
 
             if (retries >= MAX_RETRIES) {
-                clearInterval(interval);
-                showAlert(alertEl, 'warning',
-                    'Import is taking longer than expected. Please refresh the page manually.');
+                stopWaiting();
+                showAlert(alertEl, 'warning', 'Import is taking longer than expected. Please refresh the page manually.');
             }
-        }, POLL_MS);
+        }
 
-        return interval;
+        function onFeedUpdated(event) {
+            checkNotifications(event.detail || {});
+        }
+
+        function startFallbackPolling() {
+            if (finished || interval !== null) return;
+            pollOnce();
+            interval = setInterval(pollOnce, POLL_MS);
+        }
+
+        function stopFallbackPolling() {
+            if (interval !== null) {
+                clearInterval(interval);
+                interval = null;
+            }
+        }
+
+        function onConnectionChanged(event) {
+            if (event.detail && event.detail.connected) {
+                stopFallbackPolling();
+            } else {
+                startFallbackPolling();
+            }
+        }
+
+        window.addEventListener('notification-feed:updated', onFeedUpdated);
+        window.addEventListener('notification-feed:connection', onConnectionChanged);
+        timeout = setTimeout(function () {
+            stopWaiting();
+            showAlert(alertEl, 'warning', 'Import is taking longer than expected. Please refresh the page manually.');
+        }, POLL_MS * MAX_RETRIES);
+
+        if (!window.notificationFeedRealtimeConnected) {
+            pollOnce();
+            interval = setInterval(pollOnce, POLL_MS);
+        }
+
+        return stopWaiting;
     }
 
     /* ─────────────────── wire up each import form ─────────────────── */

@@ -6148,7 +6148,7 @@
         </script>
     @endpush
 
-    <div class="modal fade" id="live-punch-modal" tabindex="-1" aria-labelledby="live-punch-modal-title" aria-hidden="true">
+    <div class="modal fade" id="live-punch-modal" data-live-punch-channel="{{ 'tenant.'.tenant('id').'.dashboard' }}" data-live-punch-enabled="{{ $livePunchEnabled ? '1' : '0' }}" data-live-punch-cursor="{{ $livePunchCursor }}" tabindex="-1" aria-labelledby="live-punch-modal-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content">
                 <div class="modal-header">
@@ -6175,14 +6175,21 @@
             document.addEventListener('DOMContentLoaded', function () {
                 var modalElement = document.getElementById('live-punch-modal');
                 var pollUrl = @json(url('/dashboard/live-punch'));
-                var lastPunchId = null;
-                if (!modalElement || typeof window.bootstrap === 'undefined') {
+                var channelName = modalElement ? modalElement.dataset.livePunchChannel : '';
+                var lastPunchId = modalElement ? Number(modalElement.dataset.livePunchCursor || 0) : 0;
+                var popUpEnabled = modalElement && modalElement.dataset.livePunchEnabled === '1';
+                if (!modalElement || !popUpEnabled || typeof window.bootstrap === 'undefined') {
                     return;
                 }
 
                 var modalInstance = window.bootstrap.Modal.getOrCreateInstance(modalElement);
                 var closeTimer = null;
-                var isPolling = false;
+                var pollPromise = null;
+                var isCatchingUp = false;
+                var fallbackTimer = null;
+                var connectionTimeout = null;
+                var hasSubscribed = false;
+                var fallbackWasUsed = false;
 
                 function showPunch(punch) {
                     window.clearTimeout(closeTimer);
@@ -6203,12 +6210,22 @@
                     }, 5000);
                 }
 
-                function pollLivePunch() {
-                    if (isPolling) {
+                function showPunchOnce(punch) {
+                    var punchId = Number(punch.id);
+
+                    if (!Number.isFinite(punchId) || (lastPunchId !== null && punchId <= lastPunchId)) {
                         return;
                     }
 
-                    isPolling = true;
+                    lastPunchId = punchId;
+                    showPunch(punch);
+                }
+
+                function pollLivePunch() {
+                    if (pollPromise) {
+                        return pollPromise;
+                    }
+
                     var url = new URL(pollUrl, window.location.origin);
                     if (lastPunchId !== null) {
                         url.searchParams.set('after_id', String(lastPunchId));
@@ -6216,7 +6233,7 @@
                         url.searchParams.set('after_id', '-1');
                     }
 
-                    fetch(url.toString(), {
+                    pollPromise = fetch(url.toString(), {
                         headers: { 'Accept': 'application/json' },
                         credentials: 'same-origin'
                     })
@@ -6228,33 +6245,113 @@
                         })
                         .then(function (data) {
                             if (!data.enabled) {
-                                return;
+                                return null;
                             }
 
                             if (lastPunchId === null) {
                                 lastPunchId = Number(data.latest_id || 0);
-                                return;
+                                return null;
                             }
 
                             if (data.punch) {
-                                lastPunchId = Number(data.punch.id);
-                                showPunch(data.punch);
+                                showPunchOnce(data.punch);
+                                return data.punch;
                             }
+
+                            return null;
                         })
                         .catch(function (error) {
                             console.warn(error.message);
+                            return null;
                         })
-                        .then(function () {
-                            isPolling = false;
+                        .finally(function () {
+                            pollPromise = null;
                         });
+
+                    return pollPromise;
+                }
+
+                function catchUpMissedPunches() {
+                    if (isCatchingUp) {
+                        return;
+                    }
+
+                    isCatchingUp = true;
+
+                    function fetchNextPunch() {
+                        pollLivePunch().then(function (punch) {
+                            if (punch) {
+                                fetchNextPunch();
+                            } else {
+                                isCatchingUp = false;
+                            }
+                        });
+                    }
+
+                    fetchNextPunch();
+                }
+
+                function startFallbackPolling() {
+                    if (fallbackTimer === null) {
+                        fallbackWasUsed = true;
+                        pollLivePunch();
+                        fallbackTimer = window.setInterval(pollLivePunch, 3000);
+                    }
+                }
+
+                function scheduleFallbackPolling() {
+                    if (fallbackTimer === null && connectionTimeout === null) {
+                        connectionTimeout = window.setTimeout(function () {
+                            connectionTimeout = null;
+                            startFallbackPolling();
+                        }, 5000);
+                    }
+                }
+
+                function stopFallbackPolling() {
+                    window.clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+
+                    if (fallbackTimer !== null) {
+                        window.clearInterval(fallbackTimer);
+                        fallbackTimer = null;
+                    }
                 }
 
                 modalElement.addEventListener('hidden.bs.modal', function () {
                     window.clearTimeout(closeTimer);
                 });
 
-                pollLivePunch();
-                window.setInterval(pollLivePunch, 1000);
+                if (window.Echo && channelName) {
+                    window.Echo.private(channelName)
+                        .listen('.live-punch.received', function (event) {
+                            if (event.punch) {
+                                showPunchOnce(event.punch);
+                            }
+                        })
+                        .subscribed(function () {
+                            var shouldCatchUp = hasSubscribed || fallbackWasUsed;
+                            hasSubscribed = true;
+                            stopFallbackPolling();
+                            if (shouldCatchUp) {
+                                catchUpMissedPunches();
+                            }
+                        })
+                        .error(scheduleFallbackPolling);
+
+                    var connection = window.Echo.connector.pusher?.connection;
+                    if (connection) {
+                        connection.bind('state_change', function (states) {
+                            if (states.current !== 'connected' && hasSubscribed) {
+                                scheduleFallbackPolling();
+                            }
+                        });
+                    }
+
+                    scheduleFallbackPolling();
+                } else {
+                    startFallbackPolling();
+                }
             });
         </script>
     @endpush

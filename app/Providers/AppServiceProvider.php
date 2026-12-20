@@ -4,12 +4,15 @@ namespace App\Providers;
 
 use App\Exceptions\DeleteBlockedException;
 use App\Helpers\DatabaseReferenceChecker;
+use App\Listeners\BroadcastNotificationFeed;
 use App\Models\Tenant\AttendanceLog;
+use App\Observers\AttendanceLogObserver;
 use App\Services\Tenant\MasterSnapshotService;
 use App\Support\TenantCompanyBranding;
 use App\Support\TenantPermissions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
@@ -31,6 +34,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        require base_path('routes/channels.php');
+
+        AttendanceLog::observe(AttendanceLogObserver::class);
+        Event::listen(NotificationSent::class, BroadcastNotificationFeed::class);
+
         URL::formatHostUsing(static function (string $root, $route): string {
             $routeDomain = $route?->getDomain();
             $generatedHost = parse_url($root, PHP_URL_HOST);
@@ -124,8 +132,16 @@ class AppServiceProvider extends ServiceProvider
             $notifications = $user && method_exists($user, 'unreadNotifications')
                 ? $user->unreadNotifications()->limit(5)->get()
                 : collect();
+            $notificationChannel = '';
+
+            if ($user instanceof \App\Models\Tenant\User && is_string(tenant('id'))) {
+                $notificationChannel = 'tenant.'.tenant('id').'.users.'.$user->getAuthIdentifier().'.notifications';
+            } elseif ($user instanceof \App\Models\Central\User) {
+                $notificationChannel = 'central.users.'.$user->getAuthIdentifier().'.notifications';
+            }
 
             $view->with('adminNotifications', $notifications);
+            $view->with('notificationChannel', $notificationChannel);
         });
 
         View::composer('*', function (\Illuminate\View\View $view): void {

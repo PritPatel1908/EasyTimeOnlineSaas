@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Events\NotificationFeedUpdated;
+use App\Events\TenantLivePunchReceived;
 use App\Models\Central\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -60,5 +62,25 @@ class AdminNotificationLiveUpdateTest extends TestCase
 
         $this->assertNotEmpty($orders);
         $this->assertSame(['created_at', 'id'], array_column($orders, 'column'));
+    }
+
+    public function test_realtime_events_use_private_tenant_scoped_channels(): void
+    {
+        $feed = ['count' => 1, 'items' => [['id' => 'notification-id']]];
+
+        $centralEvent = new NotificationFeedUpdated('12', $feed);
+        $tenantEvent = new NotificationFeedUpdated('12', $feed, 'acme');
+        $punchEvent = new TenantLivePunchReceived('acme', ['id' => 42]);
+
+        $this->assertSame('private-central.users.12.notifications', $centralEvent->broadcastOn()[0]->name);
+        $this->assertSame('database', $centralEvent->connection);
+        $this->assertSame('default', $centralEvent->broadcastQueue);
+
+        $this->assertSame('private-tenant.acme.users.12.notifications', $tenantEvent->broadcastOn()[0]->name);
+        $this->assertSame('database_tenant', $tenantEvent->connection);
+        $this->assertSame('notifications', $tenantEvent->broadcastQueue);
+
+        $this->assertSame('private-tenant.acme.dashboard', $punchEvent->broadcastOn()[0]->name);
+        $this->assertSame('database_tenant', $punchEvent->connection);
     }
 }
