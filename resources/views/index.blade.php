@@ -6189,6 +6189,8 @@
 
                 var modalInstance = window.bootstrap.Modal.getOrCreateInstance(modalElement);
                 var closeTimer = null;
+                var pendingPunches = [];
+                var isPunchVisible = false;
                 var pollPromise = null;
                 var pollErrorLogged = false;
                 var pollTimer = null;
@@ -6216,6 +6218,15 @@
                     }, 5000);
                 }
 
+                function showNextPunch() {
+                    if (isPunchVisible || pendingPunches.length === 0) {
+                        return;
+                    }
+
+                    isPunchVisible = true;
+                    showPunch(pendingPunches.shift());
+                }
+
                 function showPunchOnce(punch) {
                     var punchId = Number(punch.id);
 
@@ -6224,7 +6235,8 @@
                     }
 
                     lastPunchId = punchId;
-                    showPunch(punch);
+                    pendingPunches.push(punch);
+                    showNextPunch();
                 }
 
                 function fetchNextPunch() {
@@ -6316,7 +6328,7 @@
 
                 function startReconciliationPolling() {
                     if (reconciliationTimer === null) {
-                        reconciliationTimer = window.setInterval(pollLivePunch, 15000);
+                        reconciliationTimer = window.setInterval(pollLivePunch, 1000);
                     }
                 }
 
@@ -6329,6 +6341,8 @@
 
                 modalElement.addEventListener('hidden.bs.modal', function () {
                     window.clearTimeout(closeTimer);
+                    isPunchVisible = false;
+                    showNextPunch();
                 });
 
                 if (!pollUrl) {
