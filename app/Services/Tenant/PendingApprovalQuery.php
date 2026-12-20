@@ -11,6 +11,7 @@ use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\ShortLeaveApplication;
 use App\Models\Tenant\ShiftChangeApplication;
@@ -28,6 +29,7 @@ final class PendingApprovalQuery
         ManualPunchApplication::class,
         OvertimeApplication::class,
         OutDuty::class,
+        OutDutyApplication::class,
         ShortLeaveApplication::class,
         ShiftChangeApplication::class,
         WeekOffChangeApplication::class,

@@ -10,6 +10,7 @@ class EmailTemplate extends Model
     public const TEMPLATE_TYPES = [
         'manual_punch_application_approve_reject',
         'overtime_application_approve_reject',
+        'out_duty_application_approve_reject',
         'manual_attendance_application_approve_reject',
         'shift_change_application_approve_reject',
         'leave_application_approve_reject',
@@ -33,6 +34,11 @@ class EmailTemplate extends Model
         'overtime_application' => [
             ['key' => 'date', 'label' => 'Overtime date'],
             ['key' => 'overtime_minutes', 'label' => 'Overtime minutes'],
+            ['key' => 'reason', 'label' => 'Reason'],
+        ],
+        'out_duty_application' => [
+            ['key' => 'od_start_date_time', 'label' => 'OD start date and time'],
+            ['key' => 'od_end_date_time', 'label' => 'OD end date and time'],
             ['key' => 'reason', 'label' => 'Reason'],
         ],
         'manual_attendance_application' => [

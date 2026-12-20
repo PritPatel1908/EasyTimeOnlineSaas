@@ -16,6 +16,7 @@ use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\ShiftChangeApplication;
 use App\Models\Tenant\ShortLeaveApplication;
@@ -53,6 +54,7 @@ class ApprovalProcessor
                 && ! $approvable instanceof ManualPunchApplication
                 && ! $approvable instanceof OvertimeApplication
                 && ! $approvable instanceof OutDuty
+                && ! $approvable instanceof OutDutyApplication
                 && ! $approvable instanceof ShortLeaveApplication
                 && ! $approvable instanceof ShiftChangeApplication
                 && ! $approvable instanceof WeekOffChangeApplication
@@ -124,6 +126,7 @@ class ApprovalProcessor
                 || $approvable instanceof CoffApplication
                 || $approvable instanceof LeaveApplication
                 || $approvable instanceof ShortLeaveApplication
+                || $approvable instanceof OutDutyApplication
                 || $approvable instanceof ShiftChangeApplication
                 || $approvable instanceof WeekOffChangeApplication
                 || $approvable instanceof WeekOffSwapApplication) {
@@ -402,6 +405,67 @@ class ApprovalProcessor
             $flowIds = array_values(array_unique(array_map('intval', $approvalFlowIds)));
             if ($flowIds === []) {
                 throw new RuntimeException('At least one approval flow is required for a manual punch application.');
+            }
+
+            $existingStatuses = $application->approval_statuses()
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('approval_flow_id');
+
+            foreach ($flowIds as $flowId) {
+                $flow = ApprovalFlow::query()
+                    ->with('approval_flow_details')
+                    ->findOrFail($flowId);
+                $flowDetails = $flow->approval_flow_details->sortBy('level');
+                if ($flowDetails->isEmpty()) {
+                    throw new RuntimeException("Approval flow {$flowId} has no approval levels.");
+                }
+
+                $approvalStatus = $existingStatuses->get($flowId);
+                if ($approvalStatus === null) {
+                    $approvalStatus = $application->approval_statuses()->create([
+                        'approval_flow_id' => $flowId,
+                        'approval_status' => 'pending',
+                        'created_by' => $actorId,
+                        'updated_by' => $actorId,
+                    ]);
+                } else {
+                    $approvalStatus->approval_status_details()->delete();
+                    $approvalStatus->update([
+                        'approval_status' => 'pending',
+                        'updated_by' => $actorId,
+                    ]);
+                }
+
+                foreach ($flowDetails as $flowDetail) {
+                    $approvalStatus->approval_status_details()->create([
+                        'level' => $flowDetail->level,
+                        'approval_flow_detail_id' => $flowDetail->id,
+                        'approval_status' => 'pending',
+                        'created_by' => $actorId,
+                        'updated_by' => $actorId,
+                    ]);
+                }
+            }
+
+            $application->approval_statuses()
+                ->whereNotIn('approval_flow_id', $flowIds)
+                ->delete();
+        });
+    }
+
+    /**
+     * @param  array<int, int>  $approvalFlowIds
+     */
+    public static function CreateOutDutyApplicationApprovals(
+        OutDutyApplication $application,
+        array $approvalFlowIds,
+        int $actorId,
+    ): void {
+        DB::transaction(function () use ($application, $approvalFlowIds, $actorId): void {
+            $flowIds = array_values(array_unique(array_map('intval', $approvalFlowIds)));
+            if ($flowIds === []) {
+                throw new RuntimeException('At least one approval flow is required for an OD application.');
             }
 
             $existingStatuses = $application->approval_statuses()

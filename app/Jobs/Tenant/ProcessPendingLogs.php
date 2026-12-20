@@ -195,6 +195,7 @@ class ProcessPendingLogs implements ShouldBeUnique, ShouldQueue
         // if ($log->user->absent_rule_id != null) {
         $attCalculator->checkAbsentRule();
         // }
+        $attCalculator->applyApprovedOutDutyAttendanceStatus();
 
         $log->update([
             'is_calculated' => true,

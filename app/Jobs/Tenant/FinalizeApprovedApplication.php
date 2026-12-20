@@ -11,6 +11,7 @@ use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\ShiftChangeApplication;
 use App\Models\Tenant\ShortLeaveApplication;
@@ -44,6 +45,7 @@ class FinalizeApprovedApplication implements ShouldQueue
         ManualPunchApplication::class,
         OvertimeApplication::class,
         OutDuty::class,
+        OutDutyApplication::class,
         ShortLeaveApplication::class,
         ShiftChangeApplication::class,
         WeekOffChangeApplication::class,
@@ -179,6 +181,14 @@ class FinalizeApprovedApplication implements ShouldQueue
 
         if ($application instanceof OutDuty) {
             ApproveOd::dispatch($application)->onConnection('database_tenant')->onQueue('processing');
+
+            return;
+        }
+
+        if ($application instanceof OutDutyApplication) {
+            ApplyOutDutyApplication::dispatch((int) $application->id)
+                ->onConnection('database_tenant')
+                ->onQueue('processing');
         }
     }
 }

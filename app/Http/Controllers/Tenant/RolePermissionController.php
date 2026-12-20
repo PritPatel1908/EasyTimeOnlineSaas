@@ -68,6 +68,7 @@ class RolePermissionController extends Controller
             'ManualPunchApplication',
             'MonthlyReport',
             'OutDuty',
+            'OutDutyApplication',
             'Overtime',
             'OvertimeApplication',
             'OvertimeReason',

@@ -12,6 +12,7 @@ use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunch;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OvertimeApplication;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\ShortLeaveApplication;
 use App\Models\Tenant\ShiftChangeApplication;
 use App\Models\Tenant\WeekOffChangeApplication;
@@ -37,6 +38,7 @@ class ApplicationEmailData
             'week_off_swap_application' => WeekOffSwapApplication::class,
             'manual_punch_application' => ManualPunchApplication::class,
             'overtime_application' => OvertimeApplication::class,
+            'out_duty_application' => OutDutyApplication::class,
             default => throw new RuntimeException('The application type is not supported for email.'),
         };
     }
@@ -53,6 +55,7 @@ class ApplicationEmailData
             WeekOffSwapApplication::class => 'week_off_swap_application',
             ManualPunchApplication::class => 'manual_punch_application',
             OvertimeApplication::class => 'overtime_application',
+            OutDutyApplication::class => 'out_duty_application',
             default => null,
         };
     }

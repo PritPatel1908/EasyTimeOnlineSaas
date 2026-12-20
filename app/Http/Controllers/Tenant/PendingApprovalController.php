@@ -16,6 +16,7 @@ use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\ShortLeaveApplication;
 use App\Models\Tenant\Scopes\DataPolicyFilter;
 use App\Models\Tenant\ShiftChangeApplication;
@@ -292,7 +293,7 @@ class PendingApprovalController extends Controller
             LeaveApplication::class => ['users', 'leave_type', 'leave_reason', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
             Coff::class => ['user', 'location', 'company', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
             CoffApplication::class => ['user', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
-            ManualAttendanceApplication::class, ManualPunchApplication::class, WeekOffSwapApplication::class => ['Users', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
+            ManualAttendanceApplication::class, ManualPunchApplication::class, OutDutyApplication::class, WeekOffSwapApplication::class => ['Users', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
             OvertimeApplication::class => ['user', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
             OutDuty::class => ['user', 'location', 'company', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
             ShortLeaveApplication::class => ['user', 'approval_statuses.approval_flow', 'approval_statuses.approval_status_details.user'],
@@ -587,6 +588,7 @@ class PendingApprovalController extends Controller
                         CoffApplication::class => ['user'],
                         ManualAttendanceApplication::class => ['Users'],
                         ManualPunchApplication::class => ['Users', 'user'],
+                        OutDutyApplication::class => ['Users'],
                         OvertimeApplication::class => ['user'],
                         OutDuty::class => ['user'],
                         ShortLeaveApplication::class => ['user'],
@@ -742,6 +744,10 @@ class PendingApprovalController extends Controller
             $record instanceof OutDuty => collect([
                 $record->from_date_time?->format('Y-m-d H:i'),
                 $record->to_date_time?->format('Y-m-d H:i'),
+            ]),
+            $record instanceof OutDutyApplication => collect([
+                $record->od_start_date_time?->format('Y-m-d H:i'),
+                $record->od_end_date_time?->format('Y-m-d H:i'),
             ]),
             default => collect(),
         };

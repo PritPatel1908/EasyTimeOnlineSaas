@@ -11,6 +11,7 @@ use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\Scopes\DataPolicyFilter;
 use App\Models\Tenant\ShiftChangeApplication;
@@ -175,6 +176,7 @@ final class DashboardRequestSummary
                     CoffApplication::class => ['user'],
                     ManualAttendanceApplication::class => ['Users'],
                     ManualPunchApplication::class => ['Users', 'user'],
+                    OutDutyApplication::class => ['Users'],
                     OvertimeApplication::class => ['user'],
                     OutDuty::class => ['user'],
                     ShortLeaveApplication::class => ['user'],

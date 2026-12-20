@@ -12,6 +12,7 @@ use App\Models\Tenant\Holiday;
 use App\Models\Tenant\InOutMuster;
 use App\Models\Tenant\LeaveApplication;
 use App\Models\Tenant\ManualPunch;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeRule;
 use App\Models\Tenant\OvertimeSlab;
 use App\Models\Tenant\Shift;
@@ -20,6 +21,7 @@ use App\Models\Tenant\ShiftMuster;
 use App\Models\Tenant\StatusMaster;
 use App\Models\Tenant\StatusMuster;
 use App\Models\Tenant\WeekOffMuster;
+use App\Services\Tenant\OutDutyAttendanceStatusResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -1537,6 +1539,65 @@ class AttCalculator
         }
 
         return $workedMinutes >= max(0, $requiredMinutes);
+    }
+
+    public function applyApprovedOutDutyAttendanceStatus(): void
+    {
+        if ($this->curatt === null || $this->curatt->is_locked) {
+            return;
+        }
+
+        $shiftPeriods = $this->assignedShiftHalfPeriods();
+        if ($shiftPeriods === null) {
+            return;
+        }
+
+        $outDutyPeriods = OutDutyApplication::query()
+            ->where('od_start_date_time', '<', $shiftPeriods['second'][1])
+            ->where('od_end_date_time', '>', $shiftPeriods['first'][0])
+            ->whereHas('Users', fn (Builder $query) => $query->whereKey($this->log->user_id))
+            ->whereHas('approval_statuses', static fn (Builder $query) => $query->where('approval_status', 'approved'))
+            ->whereDoesntHave('approval_statuses', static fn (Builder $query) => $query->where('approval_status', '!=', 'approved'))
+            ->get(['od_start_date_time', 'od_end_date_time'])
+            ->map(static fn (OutDutyApplication $application): array => [
+                Carbon::parse($application->od_start_date_time),
+                Carbon::parse($application->od_end_date_time),
+            ])
+            ->all();
+
+        if ($outDutyPeriods === []) {
+            return;
+        }
+
+        $resolvedStatus = app(OutDutyAttendanceStatusResolver::class)->resolve(
+            $shiftPeriods,
+            $outDutyPeriods,
+            $this->workHalfIsComplete('second'),
+            $this->workHalfIsComplete('first'),
+        );
+        if ($resolvedStatus === null) {
+            return;
+        }
+
+        $statusMaster = StatusMaster::where('code', $resolvedStatus['code'])->firstOrFail();
+        $this->curatt->status_master_id = $statusMaster->id;
+        $this->curatt->is_half_day = $resolvedStatus['is_half_day'];
+        $this->curatt->is_absent = $resolvedStatus['is_absent'];
+        $this->curatt->save();
+        $this->updateStatusMuster($resolvedStatus['code'], $resolvedStatus['day_count']);
+
+        if (! $resolvedStatus['is_absent']) {
+            $this->curatt->process_tags()
+                ->whereIn('name', [
+                    'Half Day | Is First Half',
+                    'Half Day | Is Second Half',
+                    'Half Day',
+                    'Absent',
+                ])
+                ->delete();
+        }
+
+        $this->debug('Resolved approved out-duty attendance status as '.$resolvedStatus['code']);
     }
 
     /**

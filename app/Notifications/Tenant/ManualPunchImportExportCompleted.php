@@ -17,6 +17,7 @@ class ManualPunchImportExportCompleted extends Notification
         private readonly string $message,
         private readonly ?string $downloadUrl = null,
         private readonly ?string $url = null,
+        private readonly string $entityName = 'Manual',
     ) {
     }
 
@@ -31,9 +32,7 @@ class ManualPunchImportExportCompleted extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'title' => $this->type === 'export'
-                ? 'Manual export completed'
-                : 'Manual import completed',
+            'title' => $this->entityName.' '.($this->type === 'export' ? 'export' : 'import').' completed',
             'type' => $this->type,
             'message' => $this->message,
             'download_url' => $this->downloadUrl,

@@ -18,6 +18,7 @@ use App\Http\Controllers\Tenant\ShiftController;
 use App\Http\Controllers\Tenant\ShiftRotationController;
 use App\Http\Controllers\Tenant\ManualPunchController;
 use App\Http\Controllers\Tenant\ManualPunchApplicationController;
+use App\Http\Controllers\Tenant\OutDutyApplicationController;
 use App\Http\Controllers\Tenant\OvertimeApplicationController;
 use App\Http\Controllers\Tenant\ShortLeaveApplicationController;
 use App\Http\Controllers\Tenant\ManualAttendanceController;
@@ -347,6 +348,26 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                         ->middlewareFor('update', 'tenant.permission:ManualPunchApplication,write')
                         ->middlewareFor('destroy', 'tenant.permission:ManualPunchApplication,delete')
                         ->names('manual-punch-applications');
+                    Route::get('out-duty-applications/export', [OutDutyApplicationController::class, 'export'])
+                        ->middleware('tenant.permission:OutDutyApplication,export')->name('out-duty-applications.export');
+                    Route::get('out-duty-applications/import/sample', [OutDutyApplicationController::class, 'downloadImportSample'])
+                        ->middleware('tenant.permission:OutDutyApplication,import')->name('out-duty-applications.import-sample');
+                    Route::get('out-duty-applications/export/download/{file}', [OutDutyApplicationController::class, 'downloadExport'])
+                        ->middleware('tenant.permission:OutDutyApplication,export')->name('out-duty-applications.download-export');
+                    Route::post('out-duty-applications/import', [OutDutyApplicationController::class, 'import'])
+                        ->middleware('tenant.permission:OutDutyApplication,import')->name('out-duty-applications.import');
+                    Route::get('out-duty-applications/create', [OutDutyApplicationController::class, 'create'])
+                        ->middleware('tenant.permission:OutDutyApplication,create')->name('out-duty-applications.create');
+                    Route::resource('out-duty-applications', OutDutyApplicationController::class)
+                        ->except(['create'])
+                        ->parameters(['out-duty-applications' => 'out_duty_application'])
+                        ->middlewareFor('index', 'tenant.permission:OutDutyApplication,read')
+                        ->middlewareFor('show', 'tenant.permission:OutDutyApplication,read')
+                        ->middlewareFor('store', 'tenant.permission:OutDutyApplication,create')
+                        ->middlewareFor('edit', 'tenant.permission:OutDutyApplication,write')
+                        ->middlewareFor('update', 'tenant.permission:OutDutyApplication,write')
+                        ->middlewareFor('destroy', 'tenant.permission:OutDutyApplication,delete')
+                        ->names('out-duty-applications');
                     Route::get('overtime-applications/export', [OvertimeApplicationController::class, 'export'])
                         ->middleware('tenant.permission:OvertimeApplication,export')->name('overtime-applications.export');
                     Route::get('overtime-applications/import/sample', [OvertimeApplicationController::class, 'downloadImportSample'])

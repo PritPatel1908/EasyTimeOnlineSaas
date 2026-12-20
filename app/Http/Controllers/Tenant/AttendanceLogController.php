@@ -15,6 +15,7 @@ use App\Models\Tenant\ManualAttendance;
 use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunch;
 use App\Models\Tenant\ManualPunchApplication;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\User;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -104,6 +105,8 @@ class AttendanceLogController extends Controller
             'manual_attendance_end' => ['label' => 'Manual Attendance', 'model' => ManualAttendance::class],
             'manual_attendance_application_start' => ['label' => 'Manual Attendance Application', 'model' => ManualAttendanceApplication::class],
             'manual_attendance_application_end' => ['label' => 'Manual Attendance Application', 'model' => ManualAttendanceApplication::class],
+            'out_duty_application_start' => ['label' => 'OD Application', 'model' => OutDutyApplication::class],
+            'out_duty_application_end' => ['label' => 'OD Application', 'model' => OutDutyApplication::class],
         ];
         $referenceReasons = collect();
         foreach ($punches->groupBy('referance_type') as $referenceType => $relatedPunches) {

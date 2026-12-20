@@ -13,6 +13,7 @@ use App\Models\Tenant\ManualAttendanceApplication;
 use App\Models\Tenant\ManualPunch;
 use App\Models\Tenant\ManualPunchApplication;
 use App\Models\Tenant\OutDuty;
+use App\Models\Tenant\OutDutyApplication;
 use App\Models\Tenant\OvertimeApplication;
 use App\Models\Tenant\ShiftChangeApplication;
 use App\Models\Tenant\ShortLeaveApplication;
@@ -212,6 +213,10 @@ class ApprovedApplicationEffectSnapshotService
                 ['manual_attendance_application_start', (int) $application->id],
                 ['manual_attendance_application_end', (int) $application->id],
             ],
+            $application instanceof OutDutyApplication => [
+                ['out_duty_application_start', (int) $application->id],
+                ['out_duty_application_end', (int) $application->id],
+            ],
             default => [],
         };
 
@@ -308,6 +313,7 @@ class ApprovedApplicationEffectSnapshotService
             $application instanceof ManualPunchApplication => [$application->punch_date, $application->punch_date],
             $application instanceof OvertimeApplication => [$application->date, $application->date],
             $application instanceof OutDuty => [$application->from_date_time, $application->to_date_time],
+            $application instanceof OutDutyApplication => [$application->od_start_date_time, $application->od_end_date_time],
             $application instanceof ShortLeaveApplication => [$application->date, $application->date],
             default => [now(), now()],
         };
