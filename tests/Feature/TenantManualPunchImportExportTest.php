@@ -162,7 +162,7 @@ class TenantManualPunchImportExportTest extends TestCase
         $this->assertSame(['E001', 'E002'], $splitValues->invoke(new ProcessManualPunchImport(1, 'unused'), 'E001, E002'));
     }
 
-    public function test_manual_punch_import_notification_includes_the_page_path_for_refresh_polling(): void
+    public function test_manual_punch_import_notification_includes_the_page_path_for_realtime_refresh(): void
     {
         $notification = new ManualPunchImportExportCompleted(
             'import',

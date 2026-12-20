@@ -1598,7 +1598,7 @@
                                 <span class="notification-status-dot" data-notification-count hidden>0</span>
                             @endif
                         </a>
-                        <div class="dropdown-menu dropdown-menu-end notification-dropdown p-4" data-notification-panel data-notification-poll-url="{{ url('/notifications/poll') }}" data-notification-channel="{{ $notificationChannel }}" data-refresh-interval="15000">
+                        <div class="dropdown-menu dropdown-menu-end notification-dropdown p-4" data-notification-panel data-notification-channel="{{ $notificationChannel }}">
                             <div class="d-flex align-items-center justify-content-between border-bottom p-0 pb-3 mb-3">
                                 <h4 class="notification-title">Notifications</h4>
                                 <div class="d-flex align-items-center">

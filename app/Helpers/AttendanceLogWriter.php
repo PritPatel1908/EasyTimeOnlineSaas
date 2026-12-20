@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Helpers;
 
 use App\Models\Tenant\AttendanceLog;
+use App\Support\LivePunchBroadcaster;
 use Illuminate\Support\Facades\DB;
 
 class AttendanceLogWriter
@@ -26,7 +27,8 @@ class AttendanceLogWriter
             }
 
             if ($log === null) {
-                AttendanceLog::query()->create($identity + $attributes);
+                $log = AttendanceLog::query()->create($identity + $attributes);
+                app(LivePunchBroadcaster::class)->broadcastAfterCommit($log);
 
                 return true;
             }

@@ -5,11 +5,14 @@ window.Pusher = Pusher;
 
 const reverbAppKey = import.meta.env.VITE_REVERB_APP_KEY;
 const reverbScheme = import.meta.env.VITE_REVERB_SCHEME || window.location.protocol.replace(':', '');
+const hasRealtimeTarget = Boolean(
+	document.querySelector('[data-notification-panel], [data-live-punch-channel]'),
+);
 
 if (
 	reverbAppKey
 	&& !window.Echo
-	&& document.querySelector('[data-notification-panel], [data-live-punch-channel]')
+	&& hasRealtimeTarget
 ) {
 	window.Echo = new Echo({
 		broadcaster: 'reverb',
@@ -21,6 +24,8 @@ if (
 		enabledTransports: ['ws', 'wss'],
 		authEndpoint: '/broadcasting/auth',
 	});
+} else if (!reverbAppKey && !window.Echo && hasRealtimeTarget) {
+	console.error('Reverb is not configured. Set VITE_REVERB_APP_KEY and rebuild the frontend assets.');
 }
 
 window.notificationFeedRealtimeConnected = false;
@@ -543,45 +548,6 @@ function applyNotificationFeed(payload) {
 	window.dispatchEvent(new CustomEvent('notification-feed:updated', { detail: payload }));
 }
 
-function refreshNotifications(payload) {
-	if (payload) {
-		applyNotificationFeed(payload);
-		return;
-	}
-
-	const panel = document.querySelector('[data-notification-panel]');
-
-	if (!panel) {
-		return;
-	}
-
-	const url = panel.dataset.notificationPollUrl;
-
-	if (!url) {
-		return;
-	}
-
-	fetch(url, {
-		headers: {
-			Accept: 'application/json',
-			'X-Requested-With': 'XMLHttpRequest',
-		},
-	})
-		.then((response) => {
-			if (!response.ok) {
-				throw new Error('Notification poll failed');
-			}
-
-			return response.json();
-		})
-		.then((payload) => {
-			applyNotificationFeed(payload);
-		})
-		.catch(() => {
-			// Ignore polling errors so the page remains usable.
-		});
-}
-
 	function positionSidebarSubmenus() {
 		document.querySelectorAll('#side-menu > li.dropdown').forEach((menuItem) => {
 			const submenu = menuItem.querySelector(':scope > div');
@@ -663,88 +629,32 @@ document.addEventListener('DOMContentLoaded', () => {
 		return;
 	}
 
-	const refreshInterval = Number(panel.dataset.refreshInterval || 15000);
-	let fallbackTimer = null;
-	let connectionTimeout = null;
-	let hasSubscribed = false;
-	let fallbackWasUsed = false;
 	const setRealtimeConnected = (connected) => {
 		if (window.notificationFeedRealtimeConnected === connected) {
 			return;
 		}
 
 		window.notificationFeedRealtimeConnected = connected;
-		window.dispatchEvent(new CustomEvent('notification-feed:connection', {
-			detail: { connected },
-		}));
-	};
-	const startFallbackPolling = () => {
-		setRealtimeConnected(false);
-
-		if (fallbackTimer === null) {
-			fallbackWasUsed = true;
-			refreshNotifications();
-			fallbackTimer = window.setInterval(refreshNotifications, refreshInterval);
-		}
-	};
-	const scheduleFallbackPolling = () => {
-		if (fallbackTimer === null && connectionTimeout === null) {
-			connectionTimeout = window.setTimeout(() => {
-				connectionTimeout = null;
-				startFallbackPolling();
-			}, 5000);
-		}
-	};
-	const stopFallbackPolling = () => {
-		window.clearTimeout(connectionTimeout);
-		connectionTimeout = null;
-		setRealtimeConnected(true);
-
-		if (fallbackTimer !== null) {
-			window.clearInterval(fallbackTimer);
-			fallbackTimer = null;
-		}
 	};
 	const channelName = panel.dataset.notificationChannel;
 
 	if (!window.Echo || !channelName) {
-		startFallbackPolling();
-	} else {
-		window.Echo.private(channelName)
-			.listen('.notification.feed.updated', refreshNotifications)
-			.subscribed(() => {
-				const shouldCatchUp = hasSubscribed || fallbackWasUsed;
-				hasSubscribed = true;
-				stopFallbackPolling();
-				if (shouldCatchUp) {
-					refreshNotifications();
-				}
-			})
-			.error(scheduleFallbackPolling);
-
-		const connection = window.Echo.connector.pusher?.connection;
-
-		connection?.bind('state_change', (states) => {
-			if (states.current !== 'connected' && hasSubscribed) {
-				scheduleFallbackPolling();
-			}
-		});
-
-		scheduleFallbackPolling();
+		setRealtimeConnected(false);
+		console.error('Notification WebSocket is unavailable: Reverb is not configured or the channel is missing.');
+		return;
 	}
 
-	window.addEventListener('pageshow', () => {
-		if (!window.notificationFeedRealtimeConnected && fallbackTimer !== null) {
-			refreshNotifications();
-		}
-	});
-	document.addEventListener('visibilitychange', () => {
-		if (
-			document.visibilityState === 'visible'
-			&& !window.notificationFeedRealtimeConnected
-			&& fallbackTimer !== null
-		) {
-			refreshNotifications();
+	window.Echo.private(channelName)
+		.listen('.notification.feed.updated', applyNotificationFeed)
+		.subscribed(() => setRealtimeConnected(true))
+		.error((error) => {
+			setRealtimeConnected(false);
+			console.error('Unable to subscribe to notification updates.', error);
+		});
+
+	window.Echo.connector.pusher?.connection?.bind('state_change', (states) => {
+		if (states.current !== 'connected') {
+			setRealtimeConnected(false);
 		}
 	});
 });

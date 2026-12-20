@@ -56,7 +56,7 @@
     <link rel="stylesheet" href="{{URL::asset('build/css/plyr.css')}}">
 @endif
 
-@if (Route::is(['attendance-dashboard', 'index', '/', 'payroll-dashboard', 'recruitment-dashboard']))
+@if (Route::is(['attendance-dashboard', 'index', '/', 'payroll-dashboard', 'recruitment-dashboard', 'tenant.dashboard', '*.tenant.dashboard']))
     <!-- Flatpickr CSS -->
     <link rel="stylesheet" href="{{URL::asset('build/plugins/flatpickr/plugins/monthSelect/style.css')}}">
 @endif

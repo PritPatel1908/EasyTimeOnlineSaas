@@ -71,7 +71,7 @@
     <script src="{{URL::asset('build/js/todo.js')}}"></script>
 @endif
 
-@if (Route::is(['attendance-dashboard', 'index', '/', 'layout-box', 'layout-dark', 'layout-detached', 'layout-horizontal', 'layout-horizontal-box', 'layout-horizontal-fullwidth', 'layout-horizontal-overlay', 'layout-horizontal-sidemenu', 'layout-horizontal-single', 'layout-hovered', 'layout-modern', 'layout-rtl', 'layout-stacked', 'layout-two-column', 'layout-vertical-transparent', 'layout-without-header', 'payroll-dashboard', 'recruitment-dashboard']))
+@if (Route::is(['attendance-dashboard', 'index', '/', 'layout-box', 'layout-dark', 'layout-detached', 'layout-horizontal', 'layout-horizontal-box', 'layout-horizontal-fullwidth', 'layout-horizontal-overlay', 'layout-horizontal-sidemenu', 'layout-horizontal-single', 'layout-hovered', 'layout-modern', 'layout-rtl', 'layout-stacked', 'layout-two-column', 'layout-vertical-transparent', 'layout-without-header', 'payroll-dashboard', 'recruitment-dashboard', 'tenant.dashboard', '*.tenant.dashboard']))
     <script src="{{URL::asset('build/plugins/flatpickr/plugins/monthSelect/index.js')}}"></script>
 @endif
 

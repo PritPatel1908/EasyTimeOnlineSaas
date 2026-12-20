@@ -167,7 +167,7 @@ class TenantManualAttendanceModuleTest extends TestCase
         $this->assertSame(['employee_codes is required'], $errors);
     }
 
-    public function test_manual_attendance_import_notification_includes_the_page_path_for_refresh_polling(): void
+    public function test_manual_attendance_import_notification_includes_the_page_path_for_realtime_refresh(): void
     {
         $notification = new ManualPunchImportExportCompleted(
             'import',

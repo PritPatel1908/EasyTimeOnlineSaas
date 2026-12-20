@@ -6,7 +6,6 @@ use App\Exceptions\DeleteBlockedException;
 use App\Helpers\DatabaseReferenceChecker;
 use App\Listeners\BroadcastNotificationFeed;
 use App\Models\Tenant\AttendanceLog;
-use App\Observers\AttendanceLogObserver;
 use App\Services\Tenant\MasterSnapshotService;
 use App\Support\TenantCompanyBranding;
 use App\Support\TenantPermissions;
@@ -36,7 +35,6 @@ class AppServiceProvider extends ServiceProvider
     {
         require base_path('routes/channels.php');
 
-        AttendanceLog::observe(AttendanceLogObserver::class);
         Event::listen(NotificationSent::class, BroadcastNotificationFeed::class);
 
         URL::formatHostUsing(static function (string $root, $route): string {

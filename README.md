@@ -59,17 +59,23 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ## Realtime updates
 
-Live punches and notification feeds use Laravel Reverb private channels. Run the
-Reverb server alongside the central and tenant queue workers:
+Live punches and notification feeds use Laravel Reverb private channels. Run
+Reverb and both queue workers in separate terminals:
 
 ```bash
 php artisan reverb:start
+php artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600
+php artisan queue:work database_tenant --queue=tenant,notifications,import,export,activity-log,processing,low --sleep=3 --tries=3 --timeout=3600
 ```
 
 Tenant broadcast jobs use `database_tenant:notifications`; central notification
-broadcast jobs use `database:default`. Both queue workers must be running. When
-the WebSocket connection is unavailable, the dashboard and notification UI fall
-back to their existing HTTP endpoints at a reduced polling rate.
+broadcast jobs use `database:default`. Keep the matching queue workers running
+for queued broadcasts. Notifications and import-completion updates use
+WebSockets only. Live punch popups use WebSockets for immediate delivery and
+make one catch-up request when the channel connects. Until the first live-punch
+event arrives, a 15-second reconciliation check catches missed events. After
+the first event, that check stops. If the channel fails to connect or
+disconnects, fallback polling runs every five seconds instead.
 
 Set the `REVERB_*` and `VITE_REVERB_*` values in `.env` for the public WebSocket
 host, then rebuild assets with `npm run build`. In production, run Reverb under

@@ -5,6 +5,7 @@ namespace App\Jobs\Tenant;
 use App\Models\Tenant\AttendanceLog;
 use App\Models\Tenant\DmsSetting;
 use App\Models\Tenant\GeneralConfiguration;
+use App\Support\LivePunchBroadcaster;
 // use DB;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -83,7 +84,7 @@ class FetchLogsFromDms implements ShouldBeUnique, ShouldQueue
             ->chunk(100, function ($logs) {
                 foreach ($logs as $log) {
                     $this->newLastId = $log->id;
-                    AttendanceLog::createOrFirst(
+                    $attendanceLog = AttendanceLog::createOrFirst(
                         [
                             'dms_log_id' => $log->id,
                             'is_locked' => false,
@@ -101,6 +102,9 @@ class FetchLogsFromDms implements ShouldBeUnique, ShouldQueue
                         ]
                     );
 
+                    if ($attendanceLog->wasRecentlyCreated) {
+                        app(LivePunchBroadcaster::class)->broadcastAfterCommit($attendanceLog);
+                    }
                 }
             });
         if ($this->lastId == $this->newLastId) {

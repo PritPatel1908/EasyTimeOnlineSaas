@@ -1,5 +1,5 @@
 {{--
-    Generic import AJAX + notification-realtime + table-reload partial.
+    Generic import AJAX + Reverb notification listener + table-reload partial.
 
     HOW TO USE ON ANY PAGE
     ──────────────────────
@@ -27,9 +27,7 @@
 (function () {
     'use strict';
 
-    var POLL_URL      = '{{ url('/notifications/poll') }}';
-    var POLL_MS     = 3000;   // fallback poll every 3 s when realtime is unavailable
-    var MAX_RETRIES = 100;    // stop after ~5 min
+    var IMPORT_NOTIFICATION_TIMEOUT_MS = 5 * 60 * 1000;
 
     /* ─────────────────────────── helpers ─────────────────────────── */
 
@@ -94,7 +92,7 @@
         if (backdrop) backdrop.remove();
     }
 
-    /* ─────────────────────── polling engine ──────────────────────── */
+    /* ───────────────────── Reverb notification wait ─────────────────── */
 
     /**
      * Match a notification URL against the configured urlMatch value.
@@ -126,19 +124,15 @@
         return notificationUrl.toString().indexOf(urlMatch) !== -1;
     }
 
-    function startPolling(urlMatch, alertEl, label) {
-        var retries = 0;
-        var interval = null;
+    function waitForImportNotification(urlMatch, alertEl, label) {
         var timeout = null;
         var finished = false;
 
         function stopWaiting() {
             finished = true;
 
-            if (interval !== null) clearInterval(interval);
             if (timeout !== null) clearTimeout(timeout);
             window.removeEventListener('notification-feed:updated', onFeedUpdated);
-            window.removeEventListener('notification-feed:connection', onConnectionChanged);
         }
 
         function completeImport(notification) {
@@ -164,59 +158,15 @@
             if (found) completeImport(found);
         }
 
-        function pollOnce() {
-            if (finished) return;
-            retries++;
-
-            fetch(POLL_URL, { headers: { 'Accept': 'application/json' } })
-                .then(function (r) { return r.json(); })
-                .then(checkNotifications)
-                .catch(function (err) {
-                    console.warn('[import-poll] poll error:', err);
-                });
-
-            if (retries >= MAX_RETRIES) {
-                stopWaiting();
-                showAlert(alertEl, 'warning', 'Import is taking longer than expected. Please refresh the page manually.');
-            }
-        }
-
         function onFeedUpdated(event) {
             checkNotifications(event.detail || {});
         }
 
-        function startFallbackPolling() {
-            if (finished || interval !== null) return;
-            pollOnce();
-            interval = setInterval(pollOnce, POLL_MS);
-        }
-
-        function stopFallbackPolling() {
-            if (interval !== null) {
-                clearInterval(interval);
-                interval = null;
-            }
-        }
-
-        function onConnectionChanged(event) {
-            if (event.detail && event.detail.connected) {
-                stopFallbackPolling();
-            } else {
-                startFallbackPolling();
-            }
-        }
-
         window.addEventListener('notification-feed:updated', onFeedUpdated);
-        window.addEventListener('notification-feed:connection', onConnectionChanged);
         timeout = setTimeout(function () {
             stopWaiting();
-            showAlert(alertEl, 'warning', 'Import is taking longer than expected. Please refresh the page manually.');
-        }, POLL_MS * MAX_RETRIES);
-
-        if (!window.notificationFeedRealtimeConnected) {
-            pollOnce();
-            interval = setInterval(pollOnce, POLL_MS);
-        }
+            showAlert(alertEl, 'warning', 'No import completion update was received over Reverb. Please refresh the page manually.');
+        }, IMPORT_NOTIFICATION_TIMEOUT_MS);
 
         return stopWaiting;
     }
@@ -261,8 +211,11 @@
                         form.reset();
                         closeModal(modalEl);
                         showAlert(alertEl, 'success',
-                            label + ' import has started. Table will refresh automatically...');
-                        startPolling(urlMatch, alertEl, label);
+                            label + ' import has started. Waiting for the Reverb completion update...');
+                        if (!window.notificationFeedRealtimeConnected) {
+                            showAlert(alertEl, 'warning', 'Import started, but the Reverb connection is not active. The table may need a manual refresh.');
+                        }
+                        waitForImportNotification(urlMatch, alertEl, label);
                     } else {
                         return response.json().then(function (data) {
                             throw new Error(data.message || label + ' import failed. Please try again.');

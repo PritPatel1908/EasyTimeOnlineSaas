@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Events\NotificationFeedUpdated;
 use App\Events\TenantLivePunchReceived;
 use App\Models\Central\User;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -81,6 +82,6 @@ class AdminNotificationLiveUpdateTest extends TestCase
         $this->assertSame('notifications', $tenantEvent->broadcastQueue);
 
         $this->assertSame('private-tenant.acme.dashboard', $punchEvent->broadcastOn()[0]->name);
-        $this->assertSame('database_tenant', $punchEvent->connection);
+        $this->assertInstanceOf(ShouldBroadcastNow::class, $punchEvent);
     }
 }
