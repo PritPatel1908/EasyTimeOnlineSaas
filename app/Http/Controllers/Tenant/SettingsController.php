@@ -85,6 +85,9 @@ class SettingsController extends Controller
     private const ATTENDANCE_SETTING_KEYS = [
         'punch_direction_consider_same',
         'show_live_punch_pop_up',
+        'live_punch_show_live',
+        'live_punch_show_late',
+        'live_punch_show_early',
         'attendance_schedule_time',
         'monthly_leave_check_date',
         'yearly_leave_check_date',
@@ -470,6 +473,9 @@ class SettingsController extends Controller
         $rules += [
             'punch_direction_consider_same' => ['required', 'integer', 'min:0'],
             'show_live_punch_pop_up' => ['sometimes', 'nullable', 'in:0,1'],
+            'live_punch_show_live' => ['sometimes', 'nullable', 'in:0,1'],
+            'live_punch_show_late' => ['sometimes', 'nullable', 'in:0,1'],
+            'live_punch_show_early' => ['sometimes', 'nullable', 'in:0,1'],
             'attendance_schedule_time' => ['required', 'date_format:H:i:s'],
             'monthly_leave_check_date' => ['nullable', 'integer', 'between:1,31'],
             'yearly_leave_check_date' => ['nullable', 'integer', 'between:1,31'],
@@ -493,6 +499,15 @@ class SettingsController extends Controller
                 } elseif ($key === 'max_file_size') {
                     $value = isset($validated[$key]) ? (string) $validated[$key] : null;
                 } elseif ($key === 'show_live_punch_pop_up') {
+                    $value = (string) ($validated[$key] ?? '0');
+                } elseif (in_array($key, [
+                    'live_punch_show_live',
+                    'live_punch_show_late',
+                    'live_punch_show_early',
+                ], true)) {
+                    if (! array_key_exists('show_live_punch_pop_up', $validated)) {
+                        continue;
+                    }
                     $value = (string) ($validated[$key] ?? '0');
                 } else {
                     $value = isset(self::FORMAT_PRESETS[$key]) && $validated[$key] === 'custom'

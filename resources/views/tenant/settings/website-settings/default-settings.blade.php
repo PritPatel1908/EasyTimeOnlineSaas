@@ -237,6 +237,30 @@
 										<div class="col-12">
 											<div class="row align-items-center mb-3">
 												<div class="col-12 col-md-3">
+													<span class="form-label mb-md-0">Punch Display Options</span>
+												</div>
+												<div class="col-12 col-md-9">
+													<fieldset id="live-punch-display-modes" class="border-0 p-0 m-0" @disabled((string) old('show_live_punch_pop_up', $defaultSettings['show_live_punch_pop_up'] ?? '0') !== '1')>
+														<legend class="visually-hidden">Punch Display Options</legend>
+														<div class="form-check form-check-inline">
+															<input class="form-check-input" type="checkbox" name="live_punch_show_live" id="live-punch-mode-live" value="1" @checked((string) old('live_punch_show_live', $defaultSettings['live_punch_show_live'] ?? '1') === '1')>
+															<label class="form-check-label" for="live-punch-mode-live">Show live punch</label>
+														</div>
+														<div class="form-check form-check-inline">
+															<input class="form-check-input" type="checkbox" name="live_punch_show_late" id="live-punch-mode-late" value="1" @checked((string) old('live_punch_show_late', $defaultSettings['live_punch_show_late'] ?? '0') === '1')>
+															<label class="form-check-label" for="live-punch-mode-late">Show late punches after attendance processing</label>
+														</div>
+														<div class="form-check form-check-inline">
+															<input class="form-check-input" type="checkbox" name="live_punch_show_early" id="live-punch-mode-early" value="1" @checked((string) old('live_punch_show_early', $defaultSettings['live_punch_show_early'] ?? '0') === '1')>
+															<label class="form-check-label" for="live-punch-mode-early">Show early punches after attendance processing</label>
+														</div>
+													</fieldset>
+												</div>
+											</div>
+										</div>
+										<div class="col-12">
+											<div class="row align-items-center mb-3">
+												<div class="col-12 col-md-3">
 													<label class="form-label mb-md-0" for="attendance-schedule-time">Daily Attendance Generate Time</label>
 												</div>
 												<div class="col-12 col-md-9">
@@ -727,6 +751,14 @@
 	</div>
 
 	<script>
+		const livePunchToggle = document.getElementById('show-live-punch-pop-up');
+		const livePunchModes = document.getElementById('live-punch-display-modes');
+		if (livePunchToggle && livePunchModes) {
+			livePunchToggle.addEventListener('change', function () {
+				livePunchModes.disabled = !livePunchToggle.checked;
+			});
+		}
+
 		document.querySelectorAll('[data-business-tab-set]').forEach(function (tabSet) {
 			const buttons = Array.from(tabSet.querySelectorAll('[data-business-tab]'));
 			const panels = Array.from(tabSet.querySelectorAll('[data-business-panel]'));

@@ -23,9 +23,14 @@ class LivePunchBroadcaster
             return;
         }
 
-        if ((string) GeneralConfiguration::query()
-            ->where('key', 'show_live_punch_pop_up')
-            ->value('value') !== '1') {
+        $settings = GeneralConfiguration::query()
+            ->whereIn('key', ['show_live_punch_pop_up', 'live_punch_show_live'])
+            ->pluck('value', 'key');
+
+        if (
+            (string) ($settings['show_live_punch_pop_up'] ?? '0') !== '1'
+            || (string) ($settings['live_punch_show_live'] ?? '1') !== '1'
+        ) {
             return;
         }
 

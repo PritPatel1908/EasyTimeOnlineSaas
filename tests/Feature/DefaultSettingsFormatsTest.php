@@ -43,6 +43,9 @@ class DefaultSettingsFormatsTest extends TestCase
             'custom_date_format' => 'jS F Y',
             'time_format' => 'h:i A',
             'punch_direction_consider_same' => '3',
+            'show_live_punch_pop_up' => '1',
+            'live_punch_show_live' => '1',
+            'live_punch_show_late' => '1',
             'attendance_schedule_time' => '06:30:00',
             'monthly_leave_check_date' => '15',
             'yearly_leave_check_date' => '31',
@@ -69,6 +72,18 @@ class DefaultSettingsFormatsTest extends TestCase
         $this->assertDatabaseHas('general_configurations', [
             'key' => 'punch_direction_consider_same',
             'value' => '3',
+        ]);
+        $this->assertDatabaseHas('general_configurations', [
+            'key' => 'show_live_punch_pop_up',
+            'value' => '1',
+        ]);
+        $this->assertDatabaseHas('general_configurations', [
+            'key' => 'live_punch_show_late',
+            'value' => '1',
+        ]);
+        $this->assertDatabaseHas('general_configurations', [
+            'key' => 'live_punch_show_early',
+            'value' => '0',
         ]);
         $this->assertDatabaseHas('general_configurations', [
             'key' => 'attendance_schedule_time',
@@ -101,6 +116,7 @@ class DefaultSettingsFormatsTest extends TestCase
             $savedSettingsView->getData()['selectedAllowedFiles']
         );
         $this->assertSame('5000', $savedSettingsView->getData()['defaultSettings']['max_file_size']);
+        $this->assertSame('1', $savedSettingsView->getData()['defaultSettings']['live_punch_show_late']);
     }
 
     public function test_leave_credit_dates_must_be_between_one_and_thirty_one(): void

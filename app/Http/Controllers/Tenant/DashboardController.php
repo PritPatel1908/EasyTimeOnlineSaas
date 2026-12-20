@@ -45,54 +45,158 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class DashboardController extends Controller
 {
     public function livePunch(Request $request): JsonResponse
     {
-        $enabled = GeneralConfiguration::query()
-            ->where('key', 'show_live_punch_pop_up')
-            ->value('value');
+        $settings = GeneralConfiguration::query()
+            ->whereIn('key', [
+                'show_live_punch_pop_up',
+                'live_punch_show_live',
+                'live_punch_show_late',
+                'live_punch_show_early',
+            ])
+            ->pluck('value', 'key');
 
-        if ((string) $enabled !== '1') {
+        if ((string) ($settings['show_live_punch_pop_up'] ?? '0') !== '1') {
+            return response()->json([
+                'enabled' => false,
+                'punch' => null,
+            ]);
+        }
+        $showLivePunch = (string) ($settings['live_punch_show_live'] ?? '1') === '1';
+        $showLatePunch = (string) ($settings['live_punch_show_late'] ?? '0') === '1';
+        $showEarlyPunch = (string) ($settings['live_punch_show_early'] ?? '0') === '1';
+
+        $validated = $request->validate([
+            'after_id' => ['nullable', 'integer', 'min:-1'],
+            'stream' => ['nullable', Rule::in(['live', 'processed'])],
+        ]);
+        $afterId = (int) ($validated['after_id'] ?? -1);
+        $stream = $validated['stream'] ?? 'live';
+        $streamEnabled = $stream === 'live'
+            ? $showLivePunch
+            : ($showLatePunch || $showEarlyPunch);
+
+        if (! $streamEnabled) {
             return response()->json([
                 'enabled' => false,
                 'punch' => null,
             ]);
         }
 
-        $validated = $request->validate([
-            'after_id' => ['nullable', 'integer', 'min:-1'],
-        ]);
-        $afterId = (int) ($validated['after_id'] ?? -1);
-
         if ($afterId === -1) {
-            $latestId = AttendanceLog::query()->latest('id')->value('id');
+            $latestId = $this->livePunchCursor($stream);
 
             return response()->json([
                 'enabled' => true,
-                'latest_id' => $latestId ? (int) $latestId : 0,
+                'latest_id' => $latestId,
                 'punch' => null,
             ]);
         }
 
         $log = AttendanceLog::query()
             ->where('id', '>', $afterId)
-            ->with(['user', 'machine'])
             ->oldest('id')
             ->first();
 
         if (! $log) {
             return response()->json([
                 'enabled' => true,
+                'cursor' => $afterId,
                 'punch' => null,
             ]);
         }
 
+        if ($stream === 'processed') {
+            $isTerminal = $log->is_ignored
+                || $log->has_error
+                || $log->is_staged
+                || $log->is_locked
+                || (int) ($log->status ?? 0) === 0;
+
+            if (! $log->is_calculated && ! $isTerminal) {
+                return response()->json([
+                    'enabled' => true,
+                    'cursor' => $afterId,
+                    'punch' => null,
+                ]);
+            }
+
+            if ($isTerminal) {
+                return response()->json([
+                    'enabled' => true,
+                    'cursor' => (int) $log->getKey(),
+                    'punch' => null,
+                ]);
+            }
+
+            $attendance = null;
+            if ($log->datetime && Schema::hasTable('attendances'.$log->datetime->year)) {
+                $attendanceQuery = Attendance::year($log->datetime->year);
+                $attendance = $attendanceQuery->where(function ($query) use (
+                    $log,
+                    $showLatePunch,
+                    $showEarlyPunch
+                ): void {
+                    if ($showLatePunch) {
+                        $query->where(function ($lateQuery) use ($log): void {
+                            $lateQuery->where('in_log_id', $log->getKey())->where('is_late', true);
+                        });
+                    }
+
+                    if ($showEarlyPunch) {
+                        $earlyCondition = function ($earlyQuery) use ($log): void {
+                            $earlyQuery->where('out_log_id', $log->getKey())->where('is_early', true);
+                        };
+
+                        if ($showLatePunch) {
+                            $query->orWhere($earlyCondition);
+                        } else {
+                            $query->where($earlyCondition);
+                        }
+                    }
+                })->first();
+            }
+
+            if ($attendance === null) {
+                return response()->json([
+                    'enabled' => true,
+                    'cursor' => (int) $log->getKey(),
+                    'punch' => null,
+                ]);
+            }
+        }
+
+        $log->loadMissing(['user', 'machine']);
+
         return response()->json([
             'enabled' => true,
-            'punch' => LivePunchPayload::fromLog($log),
+            'cursor' => (int) $log->getKey(),
+            'punch' => LivePunchPayload::fromLog($log) + ['stream' => $stream],
         ]);
+    }
+
+    private function livePunchCursor(string $stream): int
+    {
+        if ($stream === 'live') {
+            return (int) (AttendanceLog::query()->max('id') ?? 0);
+        }
+
+        $pendingLogId = AttendanceLog::query()
+            ->where('is_calculated', false)
+            ->where('is_ignored', false)
+            ->where('has_error', false)
+            ->where('is_staged', false)
+            ->where('is_locked', false)
+            ->where('status', '!=', 0)
+            ->min('id');
+
+        return $pendingLogId !== null
+            ? max(0, (int) $pendingLogId - 1)
+            : (int) (AttendanceLog::query()->max('id') ?? 0);
     }
 
     public function birthdayWishes(Request $request, BirthdayWishService $birthdayWishService): JsonResponse
@@ -765,18 +869,32 @@ class DashboardController extends Controller
             'joined_on' => $user?->join_date?->format('d M Y') ?? 'Not provided',
         ];
 
-        $livePunchEnabled = (string) GeneralConfiguration::query()
-            ->where('key', 'show_live_punch_pop_up')
-            ->value('value') === '1';
-        $livePunchCursor = $livePunchEnabled
-            ? (int) (AttendanceLog::query()->max('id') ?? 0)
+        $livePunchSettings = GeneralConfiguration::query()
+            ->whereIn('key', [
+                'show_live_punch_pop_up',
+                'live_punch_show_live',
+                'live_punch_show_late',
+                'live_punch_show_early',
+            ])
+            ->pluck('value', 'key');
+        $livePunchEnabled = (string) ($livePunchSettings['show_live_punch_pop_up'] ?? '0') === '1';
+        $livePunchShowLive = (string) ($livePunchSettings['live_punch_show_live'] ?? '1') === '1';
+        $livePunchShowLate = (string) ($livePunchSettings['live_punch_show_late'] ?? '0') === '1';
+        $livePunchShowEarly = (string) ($livePunchSettings['live_punch_show_early'] ?? '0') === '1';
+        $livePunchCursor = $livePunchEnabled && $livePunchShowLive ? $this->livePunchCursor('live') : 0;
+        $processedPunchCursor = $livePunchEnabled && ($livePunchShowLate || $livePunchShowEarly)
+            ? $this->livePunchCursor('processed')
             : 0;
 
         return view('index', array_merge([
             'tenantId' => $tenantId,
             'domain' => request()->getHost(),
             'livePunchEnabled' => $livePunchEnabled,
+            'livePunchShowLive' => $livePunchShowLive,
+            'livePunchShowLate' => $livePunchShowLate,
+            'livePunchShowEarly' => $livePunchShowEarly,
             'livePunchCursor' => $livePunchCursor,
+            'processedPunchCursor' => $processedPunchCursor,
             'currentUserId' => $user?->getAuthIdentifier() ?? 'anonymous',
             'currentUserName' => $userName !== '' ? $userName : 'User',
             'currentUserProfilePic' => $user?->profile_pic,

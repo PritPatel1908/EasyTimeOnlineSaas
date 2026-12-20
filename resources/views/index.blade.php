@@ -6148,7 +6148,7 @@
         </script>
     @endpush
 
-    <div class="modal fade" id="live-punch-modal" data-live-punch-channel="{{ 'tenant.'.tenant('id').'.dashboard' }}" data-live-punch-url="{{ url('/dashboard/live-punch') }}" data-live-punch-enabled="{{ $livePunchEnabled ? '1' : '0' }}" data-live-punch-cursor="{{ $livePunchCursor }}" tabindex="-1" aria-labelledby="live-punch-modal-title" aria-hidden="true">
+    <div class="modal fade" id="live-punch-modal" data-live-punch-channel="{{ 'tenant.'.tenant('id').'.dashboard' }}" data-live-punch-url="{{ url('/dashboard/live-punch') }}" data-live-punch-enabled="{{ $livePunchEnabled ? '1' : '0' }}" data-live-punch-show-live="{{ $livePunchShowLive ? '1' : '0' }}" data-live-punch-show-processed="{{ $livePunchShowLate || $livePunchShowEarly ? '1' : '0' }}" data-live-punch-cursor="{{ $livePunchCursor }}" data-processed-punch-cursor="{{ $processedPunchCursor }}" tabindex="-1" aria-labelledby="live-punch-modal-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content">
                 <div class="modal-header">
@@ -6176,9 +6176,12 @@
                 var modalElement = document.getElementById('live-punch-modal');
                 var channelName = modalElement ? modalElement.dataset.livePunchChannel : '';
                 var lastPunchId = modalElement ? Number(modalElement.dataset.livePunchCursor || 0) : 0;
+                var lastProcessedPunchId = modalElement ? Number(modalElement.dataset.processedPunchCursor || 0) : 0;
                 var pollUrl = modalElement ? modalElement.dataset.livePunchUrl : '';
                 var popUpEnabled = modalElement && modalElement.dataset.livePunchEnabled === '1';
-                if (!modalElement || !popUpEnabled) {
+                var livePunchEnabled = modalElement && modalElement.dataset.livePunchShowLive === '1';
+                var processedPunchEnabled = modalElement && modalElement.dataset.livePunchShowProcessed === '1';
+                if (!modalElement || !popUpEnabled || (!livePunchEnabled && !processedPunchEnabled)) {
                     return;
                 }
 
@@ -6186,12 +6189,16 @@
                     console.error('Live punch popup is unavailable: Bootstrap Modal is not loaded.');
                     return;
                 }
+                if (!pollUrl) {
+                    console.error('Live punch polling endpoint is missing.');
+                    return;
+                }
 
                 var modalInstance = window.bootstrap.Modal.getOrCreateInstance(modalElement);
                 var closeTimer = null;
                 var pendingPunches = [];
                 var isPunchVisible = false;
-                var pollPromise = null;
+                var pollPromises = { live: null, processed: null };
                 var pollErrorLogged = false;
                 var pollTimer = null;
                 var reconciliationTimer = null;
@@ -6227,21 +6234,28 @@
                     showPunch(pendingPunches.shift());
                 }
 
-                function showPunchOnce(punch) {
+                function showPunchOnce(punch, stream) {
                     var punchId = Number(punch.id);
+                    var cursor = stream === 'processed' ? lastProcessedPunchId : lastPunchId;
 
-                    if (!Number.isFinite(punchId) || punchId <= lastPunchId) {
+                    if (!Number.isFinite(punchId) || punchId <= cursor) {
                         return;
                     }
 
-                    lastPunchId = punchId;
+                    if (stream === 'processed') {
+                        lastProcessedPunchId = punchId;
+                    } else {
+                        lastPunchId = punchId;
+                    }
                     pendingPunches.push(punch);
                     showNextPunch();
                 }
 
-                function fetchNextPunch() {
+                function fetchNextPunch(stream) {
                     var url = new URL(pollUrl, window.location.origin);
-                    url.searchParams.set('after_id', String(lastPunchId));
+                    var cursor = stream === 'processed' ? lastProcessedPunchId : lastPunchId;
+                    url.searchParams.set('stream', stream);
+                    url.searchParams.set('after_id', String(cursor));
 
                     return fetch(url.toString(), {
                         headers: {
@@ -6267,6 +6281,15 @@
                             }
 
                             if (!data.punch) {
+                                var cursor = Number(data.cursor);
+                                var currentCursor = stream === 'processed' ? lastProcessedPunchId : lastPunchId;
+                                if (Number.isFinite(cursor) && cursor > currentCursor) {
+                                    if (stream === 'processed') {
+                                        lastProcessedPunchId = cursor;
+                                    } else {
+                                        lastPunchId = cursor;
+                                    }
+                                }
                                 return null;
                             }
 
@@ -6275,20 +6298,18 @@
                                 throw new Error('Live punch response contained an invalid punch ID.');
                             }
 
-                            if (punchId > lastPunchId) {
-                                showPunchOnce(data.punch);
-                            }
+                            showPunchOnce(data.punch, stream);
 
-                            return fetchNextPunch();
+                            return fetchNextPunch(stream);
                         });
                 }
 
-                function pollLivePunch() {
-                    if (pollPromise || !pollUrl) {
+                function pollLivePunch(stream) {
+                    if (pollPromises[stream] || !pollUrl) {
                         return;
                     }
 
-                    pollPromise = fetchNextPunch()
+                    pollPromises[stream] = fetchNextPunch(stream)
                         .catch(function (error) {
                             if (!pollErrorLogged) {
                                 console.error('Unable to check for live punches.', error);
@@ -6296,14 +6317,26 @@
                             }
                         })
                         .finally(function () {
-                            pollPromise = null;
+                            pollPromises[stream] = null;
                         });
                 }
 
                 function startFallbackPolling() {
                     if (pollTimer === null) {
-                        pollTimer = window.setInterval(pollLivePunch, 5000);
-                        pollLivePunch();
+                        pollTimer = window.setInterval(function () {
+                            if (livePunchEnabled) {
+                                pollLivePunch('live');
+                            }
+                            if (processedPunchEnabled) {
+                                pollLivePunch('processed');
+                            }
+                        }, 5000);
+                        if (livePunchEnabled) {
+                            pollLivePunch('live');
+                        }
+                        if (processedPunchEnabled) {
+                            pollLivePunch('processed');
+                        }
                     }
                 }
 
@@ -6328,7 +6361,9 @@
 
                 function startReconciliationPolling() {
                     if (reconciliationTimer === null) {
-                        reconciliationTimer = window.setInterval(pollLivePunch, 1000);
+                        reconciliationTimer = window.setInterval(function () {
+                            pollLivePunch('live');
+                        }, 1000);
                     }
                 }
 
@@ -6339,15 +6374,24 @@
                     }
                 }
 
+                if (processedPunchEnabled) {
+                    window.setInterval(function () {
+                        pollLivePunch('processed');
+                    }, 1000);
+                    pollLivePunch('processed');
+                }
+
                 modalElement.addEventListener('hidden.bs.modal', function () {
                     window.clearTimeout(closeTimer);
                     isPunchVisible = false;
                     showNextPunch();
                 });
 
-                if (!pollUrl) {
-                    console.error('Live punch polling endpoint is missing.');
-                } else if (!window.Echo || !channelName) {
+                if (!livePunchEnabled) {
+                    return;
+                }
+
+                if (!window.Echo || !channelName) {
                     console.error('Live punch WebSocket is unavailable: Reverb is not configured or the channel is missing.');
                     startFallbackPolling();
                 } else {
@@ -6355,14 +6399,14 @@
                         .listen('.live-punch.received', function (event) {
                             if (event.punch) {
                                 hasReceivedWebSocketEvent = true;
-                                showPunchOnce(event.punch);
+                                showPunchOnce(event.punch, 'live');
                                 stopReconciliationPolling();
                             }
                         })
                         .subscribed(function () {
                             hasSubscribed = true;
                             stopFallbackPolling();
-                            pollLivePunch();
+                            pollLivePunch('live');
                             if (!hasReceivedWebSocketEvent) {
                                 startReconciliationPolling();
                             }
