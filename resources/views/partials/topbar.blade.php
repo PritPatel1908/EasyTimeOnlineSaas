@@ -1633,7 +1633,7 @@
                                     @forelse ($adminNotifications as $notification)
                                         <li class="border-bottom mb-3 pb-3">
                                             <div class="d-flex">
-                                                <a href="{{ data_get($notification->data, 'url', url('/notifications/' . $notification->id)) }}" class="flex-grow-1">
+                                                <a href="{{ '/notifications/' . $notification->id }}" class="flex-grow-1">
                                                     <div class="d-flex">
                                                         <span class="avatar avatar-lg me-2 flex-shrink-0">
                                                             <img src="{{URL::asset('build/img/profiles/avatar-01.jpg')}}"
@@ -1647,7 +1647,7 @@
                                                 </a>
                                                 @if (data_get($notification->data, 'download_url'))
                                                     <a href="{{ data_get($notification->data, 'download_url') }}" class="btn btn-primary btn-sm ms-3 align-self-center">Download</a>
-                                                    <a href="{{ url('/notifications/' . $notification->id) }}" class="btn btn-light btn-sm ms-1 align-self-center">Details</a>
+                                                    <a href="{{ '/notifications/' . $notification->id }}" class="btn btn-light btn-sm ms-1 align-self-center">Details</a>
                                                 @endif
                                             </div>
                                         </li>

@@ -39,7 +39,7 @@
                         @forelse ($adminNotifications as $notification)
                             <li>
                                 <div class="dropdown-item px-2 py-2">
-                                    <a href="{{ data_get($notification->data, 'url', '#') }}" class="d-block"><strong>{{ data_get($notification->data, 'title', 'Notification') }}</strong><br><span class="text-muted">{{ data_get($notification->data, 'message') }}</span></a>
+                                    <a href="{{ '/notifications/' . $notification->id }}" class="d-block"><strong>{{ data_get($notification->data, 'title', 'Notification') }}</strong><br><span class="text-muted">{{ data_get($notification->data, 'message') }}</span></a>
                                     @if (data_get($notification->data, 'download_url'))
                                         <a href="{{ data_get($notification->data, 'download_url') }}" class="btn btn-sm btn-primary mt-2">Download</a>
                                     @endif

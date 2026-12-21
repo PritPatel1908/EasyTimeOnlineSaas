@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Support\NotificationFeed;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +23,12 @@ class NotificationController extends Controller
         return view('notifications.index', compact('notifications'));
     }
 
-    public function show(Request $request, string $tenant, string $notification): View
+    public function show(
+        Request $request,
+        NotificationFeed $notificationFeed,
+        string $tenant,
+        string $notification,
+    ): View
     {
         $user = Auth::guard('tenant')->user();
         abort_unless($user !== null && method_exists($user, 'notifications'), 403);
@@ -37,7 +43,10 @@ class NotificationController extends Controller
             [$preview, $previewError] = $this->readExportPreview((string) data_get($data, 'download_url'));
         }
 
-        $record->markAsRead();
+        if ($record->read_at === null) {
+            $record->markAsRead();
+            $notificationFeed->broadcast($user);
+        }
 
         return view('notifications.show', [
             'notification' => $record,
@@ -78,6 +87,7 @@ class NotificationController extends Controller
             preg_match('/\Ashifts_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'shift-exports/'.$fileName,
             preg_match('/\Amanual_punches_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'manual-punch-exports/'.$fileName,
             preg_match('/\Amanual_punch_applications_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'manual-punch-application-exports/'.$fileName,
+            preg_match('/\Aout_duty_applications_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'out-duty-application-exports/'.$fileName,
             preg_match('/\Ashort_leave_applications_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'short-leave-application-exports/'.$fileName,
             preg_match('/\Amanual_attendance_applications_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'manual-attendance-application-exports/'.$fileName,
             preg_match('/\Amanual_attendances_\d{8}_\d{6}\.csv\z/', $fileName) === 1 => 'manual-attendance-exports/'.$fileName,

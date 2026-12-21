@@ -497,7 +497,7 @@ function renderNotificationList(items) {
 	const rows = items.map((item) => {
 		const title = item.title || 'Notification';
 		const message = item.message || '';
-		const url = item.url && item.url !== '#' ? item.url : (item.detail_url || '#');
+		const url = item.detail_url || (item.url && item.url !== '#' ? item.url : '#');
 		const detailUrl = item.detail_url || '';
 		const downloadUrl = item.download_url || '';
 		const downloadButton = downloadUrl
@@ -547,6 +547,53 @@ function applyNotificationFeed(payload) {
 	renderNotificationList(payload.items || []);
 	window.dispatchEvent(new CustomEvent('notification-feed:updated', { detail: payload }));
 }
+
+let notificationFeedRefreshInProgress = false;
+let notificationFeedRefreshPending = false;
+
+async function refreshNotificationFeed() {
+	if (!document.querySelector('[data-notification-panel]')) {
+		return;
+	}
+
+	if (notificationFeedRefreshInProgress) {
+		notificationFeedRefreshPending = true;
+		return;
+	}
+
+	notificationFeedRefreshInProgress = true;
+
+	try {
+		const response = await fetch('/notifications/poll', {
+			credentials: 'same-origin',
+			cache: 'no-store',
+			headers: { Accept: 'application/json' },
+		});
+		if (!response.ok) {
+			throw new Error(`Notification refresh failed with status ${response.status}.`);
+		}
+
+		applyNotificationFeed(await response.json());
+	} catch (error) {
+		console.error('Unable to refresh notifications when the page becomes active.', error);
+	} finally {
+		notificationFeedRefreshInProgress = false;
+
+		if (notificationFeedRefreshPending) {
+			notificationFeedRefreshPending = false;
+			refreshNotificationFeed();
+		}
+	}
+}
+
+window.addEventListener('pageshow', refreshNotificationFeed);
+window.addEventListener('popstate', refreshNotificationFeed);
+window.addEventListener('focus', refreshNotificationFeed);
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState === 'visible') {
+		refreshNotificationFeed();
+	}
+});
 
 	function positionSidebarSubmenus() {
 		document.querySelectorAll('#side-menu > li.dropdown').forEach((menuItem) => {

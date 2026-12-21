@@ -24,7 +24,7 @@ class NotificationFeed
                 'title' => data_get($notification->data, 'title', 'Notification'),
                 'message' => data_get($notification->data, 'message', ''),
                 'url' => data_get($notification->data, 'url', '#'),
-                'detail_url' => url('/notifications/'.$notification->id),
+                'detail_url' => '/notifications/'.$notification->id,
                 'download_url' => data_get($notification->data, 'download_url'),
                 'type' => data_get($notification->data, 'type'),
             ])->values()->all(),

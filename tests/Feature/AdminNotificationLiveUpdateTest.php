@@ -45,12 +45,14 @@ class AdminNotificationLiveUpdateTest extends TestCase
                     ->subject('Tenant ready');
             }
         });
+        $notificationId = $user->notifications()->firstOrFail()->id;
 
         $this->actingAs($user)
             ->getJson('http://admin.saas.test/notifications/poll')
             ->assertOk()
             ->assertJsonPath('count', 1)
-            ->assertJsonPath('items.0.title', 'Tenant ready');
+            ->assertJsonPath('items.0.title', 'Tenant ready')
+            ->assertJsonPath('items.0.detail_url', '/notifications/'.$notificationId);
     }
 
     public function test_notification_queries_order_by_a_unique_secondary_column(): void

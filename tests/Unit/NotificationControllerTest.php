@@ -450,4 +450,34 @@ class NotificationControllerTest extends TestCase
             $preview['rows'],
         );
     }
+
+    public function test_it_reads_preview_for_out_duty_application_export(): void
+    {
+        Storage::fake('local');
+
+        $fileName = 'out_duty_applications_20261221_073000.csv';
+        Storage::disk('local')->put(
+            'out-duty-application-exports/'.$fileName,
+            "employee_codes,od_start_date_time,od_end_date_time,reason,approval_status\nE001,2026-12-21 07:00:00,2026-12-21 08:00:00,Client visit,pending\n",
+        );
+
+        $controller = new NotificationController;
+        $method = new \ReflectionMethod($controller, 'readExportPreview');
+        $method->setAccessible(true);
+
+        [$preview, $error] = $method->invoke(
+            $controller,
+            '/time-management/out-duty-applications/export/download/'.$fileName,
+        );
+
+        $this->assertNull($error);
+        $this->assertSame(
+            ['employee_codes', 'od_start_date_time', 'od_end_date_time', 'reason', 'approval_status'],
+            $preview['headers'],
+        );
+        $this->assertSame(
+            [['E001', '2026-12-21 07:00:00', '2026-12-21 08:00:00', 'Client visit', 'pending']],
+            $preview['rows'],
+        );
+    }
 }
