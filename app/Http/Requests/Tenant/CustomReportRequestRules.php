@@ -79,6 +79,11 @@ final class CustomReportRequestRules
             'custom_report_fields.*.machine_in_out.*.machine_id' => ['required', 'integer', Rule::exists('machines', 'id')],
             'custom_report_fields.*.machine_in_out.*.sequence' => ['required', 'integer', 'min:1'],
             'custom_report_fields.*.machine_in_out.*.sub_sequence' => ['required', 'integer', 'min:1'],
+            'custom_report_fields.*.in_out_details' => ['nullable', 'array'],
+            'custom_report_fields.*.in_out_details.actual_working_hrs' => ['nullable', 'array'],
+            'custom_report_fields.*.in_out_details.actual_working_hrs.minute_format' => ['nullable', 'string', 'in:default,hh_mm,decimal'],
+            'custom_report_fields.*.in_out_details.break_hrs' => ['nullable', 'array'],
+            'custom_report_fields.*.in_out_details.break_hrs.minute_format' => ['nullable', 'string', 'in:default,hh_mm,decimal'],
             'custom_report_fields.*.status_master_ids' => ['nullable', 'array'],
             'custom_report_fields.*.status_master_ids.*' => [
                 'integer',

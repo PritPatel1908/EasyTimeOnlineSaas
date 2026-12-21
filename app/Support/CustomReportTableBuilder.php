@@ -15,6 +15,7 @@ use App\Models\Tenant\Department;
 use App\Models\Tenant\Designation;
 use App\Models\Tenant\GeneralConfiguration;
 use App\Models\Tenant\Holiday;
+use App\Models\Tenant\InOutMuster;
 use App\Models\Tenant\LegacyLeaveGroup;
 use App\Models\Tenant\Location;
 use App\Models\Tenant\Machine;
@@ -88,6 +89,7 @@ final class CustomReportTableBuilder
         $hasNoPunch = in_array('no_punch', array_column($fields, 'field_name'), true);
         $machineInOutSequences = $this->machineInOutSequenceDefinitions($fields);
         $hasMachineInOut = in_array('machine_in_out', array_column($fields, 'field_name'), true);
+        $hasInOut = in_array('in_out', array_column($fields, 'field_name'), true);
         $statusMasterFilterIds = $this->selectedStatusMasterIds($fields);
         $selectedStatusCodes = $statusMasterFilterIds === []
             ? []
@@ -125,7 +127,7 @@ final class CustomReportTableBuilder
             ),
             true,
         );
-        if ($dateIndexes !== [] || $hasMachineInOut || $hasManualPunch || $hasNoPunch) {
+        if ($dateIndexes !== [] || $hasMachineInOut || $hasInOut || $hasManualPunch || $hasNoPunch) {
             $start = new DateTimeImmutable($fromDate);
             $end = (new DateTimeImmutable($toDate))->modify('+1 day');
             foreach (new DatePeriod($start, new DateInterval('P1D'), $end) as $date) {
@@ -164,7 +166,7 @@ final class CustomReportTableBuilder
             ),
             true,
         );
-        if (($dateIndexes !== [] || $hasMachineInOut || $hasManualPunch || $hasNoPunch) && $orientation === 'horizontal') {
+        if (($dateIndexes !== [] || $hasMachineInOut || $hasInOut || $hasManualPunch || $hasNoPunch) && $orientation === 'horizontal') {
             $masterIndexes = [];
             $detailIndexes = [];
             foreach ($fields as $index => $field) {
@@ -248,6 +250,34 @@ final class CustomReportTableBuilder
 
                         continue;
                     }
+                    if ($fieldName === 'in_out') {
+                        $detailRows = [
+                            'In Out' => 'in_out',
+                            'Actual Working Hrs' => 'in_out_actual_working_minutes',
+                            'Break Hrs' => 'in_out_break_minutes',
+                        ];
+                        foreach ($detailRows as $detailLabel => $detailKey) {
+                            $detailRow = [$detailLabel];
+                            foreach ($employeeDates as $date) {
+                                $dateKey = $date->format('Y-m-d');
+                                $value = $attendanceValues[$employeeId][$dateKey][$detailKey] ?? '';
+                                if ($detailKey !== 'in_out' && $value !== '') {
+                                    $inOutDetails = is_array($field['in_out_details'] ?? null) ? $field['in_out_details'] : [];
+                                    $detailConfig = $inOutDetails[$detailKey === 'in_out_actual_working_minutes'
+                                        ? 'actual_working_hrs'
+                                        : 'break_hrs'] ?? [];
+                                    $value = $this->formatMinutes(
+                                        (int) $value,
+                                        $detailConfig['minute_format'] ?? 'default',
+                                    );
+                                }
+                                $detailRow[] = $value;
+                            }
+                            $rows[] = $detailRow;
+                        }
+
+                        continue;
+                    }
 
                     $detailRow = [$labels[$index]];
                     foreach ($employeeDates as $dateIndex => $date) {
@@ -278,7 +308,7 @@ final class CustomReportTableBuilder
             return ['headers' => [], 'rows' => $rows];
         }
 
-        if ($dateIndexes !== [] || $hasMachineInOut || $hasManualPunch || $hasNoPunch) {
+        if ($dateIndexes !== [] || $hasMachineInOut || $hasInOut || $hasManualPunch || $hasNoPunch) {
             $masterIndexes = [];
             $detailIndexes = [];
             foreach ($fields as $index => $field) {
@@ -317,6 +347,12 @@ final class CustomReportTableBuilder
                         }
                     }
 
+                    continue;
+                }
+                if ($fieldName === 'in_out') {
+                    $detailHeaders[] = 'In Out';
+                    $detailHeaders[] = 'Actual Working Hrs';
+                    $detailHeaders[] = 'Break Hrs';
                     continue;
                 }
                 $detailHeaders[] = $labels[$index];
@@ -378,6 +414,22 @@ final class CustomReportTableBuilder
                                 }
                             }
 
+                            continue;
+                        }
+                        if ($fieldName === 'in_out') {
+                            $dateKey = $date->format('Y-m-d');
+                            $row[] = $attendanceValues[$employeeId][$dateKey]['in_out'] ?? '';
+                            $actualValue = $attendanceValues[$employeeId][$dateKey]['in_out_actual_working_minutes'] ?? '';
+                            $breakValue = $attendanceValues[$employeeId][$dateKey]['in_out_break_minutes'] ?? '';
+                            $inOutDetails = is_array($field['in_out_details'] ?? null) ? $field['in_out_details'] : [];
+                            $actualConfig = $inOutDetails['actual_working_hrs'] ?? [];
+                            $breakConfig = $inOutDetails['break_hrs'] ?? [];
+                            $row[] = $actualValue === ''
+                                ? ''
+                                : $this->formatMinutes((int) $actualValue, $actualConfig['minute_format'] ?? 'default');
+                            $row[] = $breakValue === ''
+                                ? ''
+                                : $this->formatMinutes((int) $breakValue, $breakConfig['minute_format'] ?? 'default');
                             continue;
                         }
 
@@ -975,11 +1027,11 @@ final class CustomReportTableBuilder
             array_column($fields, 'field_name'),
             array_merge(
                 array_keys($attendanceColumns),
-                ['attendance_specific_status', 'attendance_status', 'no_punch', 'shift_name', 'shift_code', 'machine_in_out'],
+                ['attendance_specific_status', 'attendance_status', 'no_punch', 'shift_name', 'shift_code', 'machine_in_out', 'in_out'],
                 array_keys(CustomReportFieldOptions::manualPunchSubfields()),
             ),
         ));
-        $requestedAttendanceFields = array_values(array_diff($requestedFields, ['machine_in_out']));
+        $requestedAttendanceFields = array_values(array_diff($requestedFields, ['machine_in_out', 'in_out']));
         $statusMasterFilterIds = $this->selectedStatusMasterIds($fields);
         $halfStatusCountAsHalf = $this->countsHalfStatusAsHalf($fields);
         $showFixedHours = collect($fields)->contains(
@@ -990,7 +1042,8 @@ final class CustomReportTableBuilder
         $hasManualPunchFields = collect($requestedFields)->contains(
             static fn (string $field): bool => str_starts_with($field, 'manual_punch_'),
         );
-        if ($employeeIds === [] || ($requestedAttendanceFields === [] && $machineInOutSequences === [] && ! $hasManualPunchFields)) {
+        $hasInOut = in_array('in_out', $requestedFields, true);
+        if ($employeeIds === [] || ($requestedAttendanceFields === [] && $machineInOutSequences === [] && ! $hasManualPunchFields && ! $hasInOut)) {
             return [];
         }
 
@@ -1240,6 +1293,79 @@ final class CustomReportTableBuilder
                 $fromDate,
                 $toDate,
             );
+        }
+        if ($hasInOut) {
+            $inOutField = collect($fields)->first(
+                static fn (array $field): bool => ($field['field_name'] ?? '') === 'in_out',
+            );
+            $timeFormat = $this->fieldFormat(is_array($inOutField) ? $inOutField : ['field_name' => 'in_out']);
+            $format = $timeFormat === 'default' ? 'h:i A' : $timeFormat;
+            $firstYear = (int) (new DateTimeImmutable($fromDate))->format('Y');
+            $lastYear = (int) (new DateTimeImmutable($toDate))->format('Y');
+            for ($year = $firstYear; $year <= $lastYear; $year++) {
+                if (! Schema::hasTable('in_out_musters'.$year)) {
+                    continue;
+                }
+                $yearStart = max($fromDate, $year.'-01-01');
+                $yearEnd = min($toDate, $year.'-12-31');
+                $punches = InOutMuster::year($year)
+                    ->whereIn('user_id', $employeeIds)
+                    ->whereBetween('date', [$yearStart, $yearEnd])
+                    ->orderBy('date')
+                    ->orderBy('in_time')
+                    ->get(['user_id', 'date', 'in_time', 'out_time']);
+
+                $punchesByDate = $punches->groupBy(
+                static fn (InOutMuster $punch): string => (string) $punch->user_id.'|'.$punch->date->format('Y-m-d'),
+                );
+                foreach ($punchesByDate as $groupKey => $dailyPunches) {
+                [, $date] = explode('|', $groupKey, 2);
+                $actualMinutes = 0;
+                $breakMinutes = 0;
+                $previousOut = null;
+                foreach ($dailyPunches as $punch) {
+                    $employeeId = (int) $punch->user_id;
+                    $inTime = $punch->in_time;
+                    $outTime = $punch->out_time;
+                    $inTimeMinute = $inTime === null
+                        ? null
+                        : new DateTimeImmutable($inTime->format('Y-m-d H:i').':00');
+                    $outTimeMinute = $outTime === null
+                        ? null
+                        : new DateTimeImmutable($outTime->format('Y-m-d H:i').':00');
+                    if ($previousOut !== null && $inTimeMinute !== null) {
+                        $gapMinutes = (int) floor(($inTimeMinute->getTimestamp() - $previousOut->getTimestamp()) / 60);
+                        if ($gapMinutes > 0) {
+                            $breakMinutes += $gapMinutes;
+                        }
+                    }
+                    if ($inTimeMinute !== null && $outTimeMinute !== null) {
+                        $pairMinutes = (int) floor(($outTimeMinute->getTimestamp() - $inTimeMinute->getTimestamp()) / 60);
+                        if ($pairMinutes > 0) {
+                            $actualMinutes += $pairMinutes;
+                        }
+                    }
+                    if ($outTimeMinute !== null) {
+                        $previousOut = $outTimeMinute;
+                    }
+
+                    $inTimeText = $inTime?->format($format) ?? '';
+                    $outTimeText = $outTime?->format($format) ?? '';
+                    if ($inTimeText === '' && $outTimeText === '') {
+                        continue;
+                    }
+                    $pair = 'IN: '.($inTimeText !== '' ? $inTimeText : '--').' - OUT: '.($outTimeText !== '' ? $outTimeText : '--');
+                    $existing = $values[$employeeId][$date]['in_out'] ?? '';
+                    $values[$employeeId][$date]['in_out'] = $existing === '' ? $pair : $existing."\n".$pair;
+                }
+                foreach ($dailyPunches as $punch) {
+                    $employeeId = (int) $punch->user_id;
+                    $values[$employeeId][$date]['in_out_actual_working_minutes'] = $actualMinutes;
+                    $values[$employeeId][$date]['in_out_break_minutes'] = $breakMinutes;
+                    break;
+                }
+                }
+            }
         }
 
         return $values;
@@ -1899,6 +2025,7 @@ final class CustomReportTableBuilder
             'late_minutes',
             'early_minutes',
             'working_hrs',
+            'in_out',
             'overtime_minutes',
             'approved_overtime_minutes',
             'manual_punch_time',

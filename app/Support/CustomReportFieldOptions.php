@@ -36,6 +36,7 @@ final class CustomReportFieldOptions
             'no_punch',
             'single_punch',
             'machine_in_out',
+            'in_out',
             'break_hrs',
             'manual_punch',
             'manual_punch_time',
@@ -72,7 +73,7 @@ final class CustomReportFieldOptions
 
     public static function timeOnlyFields(): array
     {
-        return ['attendance_in_time', 'attendance_out_time'];
+        return ['attendance_in_time', 'attendance_out_time', 'in_out'];
     }
 
     public static function minuteFormatFields(): array
@@ -84,7 +85,7 @@ final class CustomReportFieldOptions
     {
         return array_values(array_diff(
             self::dateDetailFields(),
-            ['attendance_in_time', 'attendance_out_time', 'shift_name', 'shift_code', 'manual_punch', 'manual_punch_time', 'manual_punch_type', 'manual_punch_created_on'],
+            ['attendance_in_time', 'attendance_out_time', 'in_out', 'shift_name', 'shift_code', 'manual_punch', 'manual_punch_time', 'manual_punch_type', 'manual_punch_created_on'],
         ));
     }
 
@@ -186,6 +187,7 @@ final class CustomReportFieldOptions
             'no_punch' => 'No Punch',
             'single_punch' => 'Single Punch',
             'machine_in_out' => 'Machine In Out',
+            'in_out' => 'In Out',
             'break_hrs' => 'Break Hrs',
             'manual_punch' => 'Manual Punch',
             'manual_punch_time' => 'Time',

@@ -159,6 +159,37 @@ class CustomReportExporterTest extends TestCase
         $this->assertSame([['Employee Code', 'Name']], $spreadsheet->getActiveSheet()->toArray());
     }
 
+    public function test_xlsx_export_wraps_only_cells_containing_in_out_pairs(): void
+    {
+        Storage::fake('local');
+        $path = 'custom-report-exports/test/in-out-lines.xlsx';
+
+        app(CustomReportExporter::class)->store(
+            ReportFormat::xlsx,
+            [],
+            'Test Report',
+            'vertical',
+            $path,
+            [
+                ['Emp Code', 'Name'],
+                ['E001', 'Employee One'],
+                [],
+                ['Date', 'In Out'],
+                ['21/12', "IN: 08:56 AM - OUT: 08:56 AM\nIN: 08:58 AM - OUT: 09:33 AM"],
+            ],
+        );
+
+        $spreadsheet = IOFactory::load(Storage::disk('local')->path($path));
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $this->assertFalse($sheet->getStyle('B2')->getAlignment()->getWrapText());
+        $this->assertTrue($sheet->getStyle('B5')->getAlignment()->getWrapText());
+        $this->assertGreaterThan(
+            15,
+            $sheet->getRowDimension(5)->getRowHeight(),
+        );
+    }
+
     public function test_xlsx_export_preserves_per_employee_report_sections_without_a_shared_header(): void
     {
         Storage::fake('local');

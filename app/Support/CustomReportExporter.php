@@ -136,6 +136,20 @@ class CustomReportExporter
                             ],
                         ],
                     ]);
+                    $lineCount = 1;
+                    foreach ($row as $columnIndex => $value) {
+                        $value = (string) $value;
+                        $currentLineCount = substr_count($value, "\n") + 1;
+                        $lineCount = max($lineCount, $currentLineCount);
+                        if ($currentLineCount > 1) {
+                            $column = Coordinate::stringFromColumnIndex($columnIndex + 1);
+                            $sheet->getStyle($column.($index + 1))->getAlignment()->setWrapText(true);
+                            $sheet->getStyle($column.($index + 1))->getAlignment()->setVertical('top');
+                        }
+                    }
+                    if ($lineCount > 1) {
+                        $sheet->getRowDimension($index + 1)->setRowHeight(15 * $lineCount);
+                    }
                 }
 
                 if ($sectionStart !== null) {

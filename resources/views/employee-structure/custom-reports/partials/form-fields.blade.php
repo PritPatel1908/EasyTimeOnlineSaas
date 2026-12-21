@@ -23,6 +23,10 @@
                 is_array($field['machine_in_out'] ?? null) ? $field['machine_in_out'] : [],
                 static fn (mixed $assignment): bool => is_array($assignment),
             )),
+            'in_out_details' => is_array($field['in_out_details'] ?? null) ? $field['in_out_details'] : [
+                'actual_working_hrs' => ['minute_format' => 'default'],
+                'break_hrs' => ['minute_format' => 'default'],
+            ],
             'use_in_summary' => filter_var($field['use_in_summary'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'use_only_in_summary' => filter_var($field['use_only_in_summary'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'show_fixed_hrs' => filter_var($field['show_fixed_hrs'] ?? false, FILTER_VALIDATE_BOOLEAN),
@@ -188,6 +192,35 @@
                 </button>
             </div>
             <div data-machine-in-out-rows></div>
+        </div>
+        <div class="mt-3 d-none" data-in-out-details-container>
+            <h6 class="mb-2">In Out Details</h6>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">Actual Working Hrs</label>
+                    <div class="form-control bg-light" aria-readonly="true">Actual Working Hrs</div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Minutes Format <span class="text-danger" aria-hidden="true">*</span></label>
+                    <select class="form-control" data-in-out-actual-working-minute-format-select data-report-search-select>
+                        <option value="default">Default (Minutes)</option>
+                        <option value="hh_mm">HH:mm</option>
+                        <option value="decimal">Decimal</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">Break Hrs</label>
+                    <div class="form-control bg-light" aria-readonly="true">Break Hrs</div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Minutes Format <span class="text-danger" aria-hidden="true">*</span></label>
+                    <select class="form-control" data-in-out-break-minute-format-select data-report-search-select>
+                        <option value="default">Default (Minutes)</option>
+                        <option value="hh_mm">HH:mm</option>
+                        <option value="decimal">Decimal</option>
+                    </select>
+                </div>
+            </div>
         </div>
     </div>
 </template>
@@ -505,6 +538,16 @@
                         };
                     })
                     : [],
+                in_out_details: fieldName === 'in_out'
+                    ? {
+                        actual_working_hrs: {
+                            minute_format: row.querySelector('[data-in-out-actual-working-minute-format-select]').value
+                        },
+                        break_hrs: {
+                            minute_format: row.querySelector('[data-in-out-break-minute-format-select]').value
+                        }
+                    }
+                    : null,
                 use_in_summary: summaryFields.indexOf(fieldName) !== -1
                     && (row.querySelector('[data-use-in-summary]').checked
                         || row.querySelector('[data-use-only-in-summary]').checked),
@@ -523,7 +566,7 @@
         }
     }
 
-    function updateFieldOptions(row, storedFormat, storedStatusMasterIds, storedMachineInOut) {
+    function updateFieldOptions(row, storedFormat, storedStatusMasterIds, storedMachineInOut, storedInOutDetails) {
         var fieldName = row.querySelector('[data-field-name]').value;
         var dateTimeFormat = row.querySelector('[data-date-time-format]');
         var minuteFormat = row.querySelector('[data-minute-format]');
@@ -539,12 +582,16 @@
         var showFixedHours = row.querySelector('[data-show-fixed-hours]');
         var machineInOutContainer = row.querySelector('[data-machine-in-out-container]');
         var machineInOutRows = row.querySelector('[data-machine-in-out-rows]');
+        var inOutDetailsContainer = row.querySelector('[data-in-out-details-container]');
+        var actualWorkingMinuteFormat = row.querySelector('[data-in-out-actual-working-minute-format-select]');
+        var breakMinuteFormat = row.querySelector('[data-in-out-break-minute-format-select]');
         var fieldColumn = row.querySelector('[data-field-column]');
         var statusMaster = row.querySelector('[data-status-master]');
         var isDateOnly = dateOnlyFields.indexOf(fieldName) !== -1;
         var isDateTimeOnly = dateTimeOnlyFields.indexOf(fieldName) !== -1;
         var isTimeOnly = timeOnlyFields.indexOf(fieldName) !== -1;
         var isMachineInOut = fieldName === 'machine_in_out';
+        var isInOut = fieldName === 'in_out';
         var supportsFixedHours = fieldName === 'working_hrs';
         var supportsDateTimeFormat = dateTimeFields.indexOf(fieldName) !== -1;
         var supportsMinuteFormat = minuteFormatFields.indexOf(fieldName) !== -1;
@@ -585,6 +632,7 @@
         summaryContainer.classList.toggle('d-none', !showSummary);
         summaryOnlyContainer.classList.toggle('d-none', !showSummaryOnly);
         machineInOutContainer.classList.toggle('d-none', !isMachineInOut);
+        inOutDetailsContainer.classList.toggle('d-none', !isInOut);
         halfStatusCountContainer.classList.toggle('d-none', !supportsStatusSelection);
         showFixedHoursContainer.classList.toggle('d-none', !supportsFixedHours);
         var optionCount = Number(showDateTimeFormat)
@@ -609,6 +657,17 @@
         minuteFormat.value = Array.prototype.some.call(minuteFormat.options, function (option) {
             return option.value === currentMinuteFormat;
         }) ? currentMinuteFormat : 'default';
+        var inOutDetails = storedInOutDetails && typeof storedInOutDetails === 'object'
+            ? storedInOutDetails
+            : {};
+        var actualWorkingDetails = inOutDetails.actual_working_hrs || {};
+        var breakDetails = inOutDetails.break_hrs || {};
+        actualWorkingMinuteFormat.value = ['default', 'hh_mm', 'decimal'].indexOf(actualWorkingDetails.minute_format) !== -1
+            ? actualWorkingDetails.minute_format
+            : 'default';
+        breakMinuteFormat.value = ['default', 'hh_mm', 'decimal'].indexOf(breakDetails.minute_format) !== -1
+            ? breakDetails.minute_format
+            : 'default';
 
         if (!supportsSummary) {
             useInSummary.checked = false;
@@ -639,6 +698,8 @@
 
         initializeSelect(dateTimeFormat);
         initializeSelect(minuteFormat);
+        initializeSelect(actualWorkingMinuteFormat);
+        initializeSelect(breakMinuteFormat);
         if (supportsStatusSelection) {
             initializeSelect(statusMaster);
         }
@@ -666,7 +727,7 @@
         showFixedHours.checked = field.show_fixed_hrs === true;
 
         rowsContainer.appendChild(fragment);
-        updateFieldOptions(row, storedFormat, field.status_master_ids || [], field.machine_in_out || []);
+        updateFieldOptions(row, storedFormat, field.status_master_ids || [], field.machine_in_out || [], field.in_out_details || {});
         initializeSelect(fieldName);
     }
 
