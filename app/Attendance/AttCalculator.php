@@ -244,6 +244,12 @@ class AttCalculator
             $this->log->is_out = true;
             $this->applyConfiguredGapRules();
             $this->setPunchAttendanceDateFromCutoff();
+        } elseif ($this->isBothDirectionMachine() && in_array((string) $this->log->punch_type, ['0', '1'], true)) {
+            $this->log->is_out = (string) $this->log->punch_type === '1';
+            $this->debug($this->log->is_out
+                ? 'Both-direction machine: punch type 1 marks this punch Out'
+                : 'Both-direction machine: punch type 0 marks this punch In');
+            $this->setPunchAttendanceDateFromCutoff();
         } else {
             if ($this->prv_log === null) {
                 $this->debug('Marking as In punch as no previous log found');

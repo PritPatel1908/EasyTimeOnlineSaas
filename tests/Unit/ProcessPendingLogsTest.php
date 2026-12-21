@@ -1619,6 +1619,45 @@ class ProcessPendingLogsTest extends TestCase
         $this->assertTrue($this->getCalculatorLog($nextPunch)->is_out, implode(PHP_EOL, $nextPunch->getReturnLogs()));
     }
 
+    public function test_both_direction_uses_punch_type_zero_as_in_and_one_as_out(): void
+    {
+        foreach ([0 => false, 1 => true] as $punchType => $expectedIsOut) {
+            $log = new AttendanceLog;
+            $log->setAttribute('punch_type', $punchType);
+            $calculator = new AttCalculator($log);
+            $this->setCalculatorMachineDirection($calculator, 'both');
+
+            $calculator->checkInOrOut();
+
+            $this->assertSame(
+                $expectedIsOut,
+                $this->getCalculatorLog($calculator)->is_out,
+                implode(PHP_EOL, $calculator->getReturnLogs()),
+            );
+        }
+    }
+
+    public function test_both_direction_with_unknown_punch_type_keeps_sequential_direction_logic(): void
+    {
+        $firstLog = new AttendanceLog;
+        $firstLog->setAttribute('punch_type', 255);
+        $firstPunch = new AttCalculator($firstLog);
+        $this->setCalculatorMachineDirection($firstPunch, 'both');
+        $firstPunch->checkInOrOut();
+
+        $nextPunch = $this->calculatorWithPreviousPunch(
+            '2026-01-01 08:00:00',
+            false,
+            '2026-01-01 09:00:00',
+        );
+        $this->getCalculatorLog($nextPunch)->setAttribute('punch_type', 255);
+        $this->setCalculatorMachineDirection($nextPunch, 'both');
+        $nextPunch->checkInOrOut();
+
+        $this->assertFalse($this->getCalculatorLog($firstPunch)->is_out);
+        $this->assertTrue($this->getCalculatorLog($nextPunch)->is_out, implode(PHP_EOL, $nextPunch->getReturnLogs()));
+    }
+
     public function test_both_direction_keeps_repeated_punches_out_inside_cutoff_window(): void
     {
         $shift = Shift::create([
