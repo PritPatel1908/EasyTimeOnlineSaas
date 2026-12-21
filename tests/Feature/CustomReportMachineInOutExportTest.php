@@ -8,6 +8,7 @@ use App\Http\Requests\Tenant\CustomReportRequestRules;
 use App\Http\Requests\Tenant\StoreCustomReportRequest;
 use App\Models\Tenant\User;
 use App\Support\CustomReportTableBuilder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -183,6 +184,46 @@ class CustomReportMachineInOutExportTest extends TestCase
             ['Date', 'Device Seq 1 (Gate IN, Gate OUT)'],
             ['2026-01-01', '08:05 - 13:30 (05:25)'],
         ], $report['rows']);
+    }
+
+    public function test_numeric_employee_codes_are_bound_as_strings_for_attendance_log_lookup(): void
+    {
+        DB::table('attendances2026')->insert([
+            'user_id' => 7,
+            'date' => '2026-01-03',
+            'in_time' => '2026-01-03 08:00:00',
+            'out_time' => '2026-01-03 17:00:00',
+        ]);
+        DB::table('attendance_logs')->insert([
+            ['user_id' => null, 'user_code' => '1067', 'dms_user_id' => null, 'dms_device_id' => 101, 'datetime' => '2026-01-03 08:00:00', 'is_out' => false],
+            ['user_id' => null, 'user_code' => 'T003', 'dms_user_id' => null, 'dms_device_id' => 101, 'datetime' => '2026-01-03 08:05:00', 'is_out' => false],
+        ]);
+
+        $attendanceLogBindings = null;
+        DB::listen(static function (QueryExecuted $query) use (&$attendanceLogBindings): void {
+            if (str_contains($query->sql, 'attendance_logs') && str_contains($query->sql, 'user_code')) {
+                $attendanceLogBindings = $query->bindings;
+            }
+        });
+
+        $employee = new User;
+        $employee->setRawAttributes(['id' => 7, 'code' => '1067'], true);
+        (new CustomReportTableBuilder)->buildForEmployees(
+            [[
+                'field_name' => 'machine_in_out',
+                'machine_in_out' => [
+                    ['machine_id' => 11, 'sequence' => 1, 'sub_sequence' => 1],
+                ],
+            ]],
+            '2026-01-03',
+            '2026-01-03',
+            'vertical',
+            [$employee],
+        );
+
+        $this->assertNotNull($attendanceLogBindings);
+        $this->assertTrue(in_array('1067', $attendanceLogBindings, true));
+        $this->assertFalse(in_array(1067, $attendanceLogBindings, true));
     }
 
     public function test_machine_sequence_configuration_is_validated_and_retained(): void

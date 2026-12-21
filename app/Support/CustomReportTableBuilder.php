@@ -1602,11 +1602,15 @@ final class CustomReportTableBuilder
         $logStart = min($windowStarts)->format('Y-m-d H:i:s');
         $logEnd = max($windowEnds)->format('Y-m-d H:i:s');
         $punches = [];
+        $employeeCodeValues = array_map(
+            static fn (mixed $code): string => (string) $code,
+            array_keys($employeeCodes),
+        );
         foreach (AttendanceLog::query()
-            ->where(function ($query) use ($employeeIds, $employeeCodes, $employeeDmsIds): void {
+            ->where(function ($query) use ($employeeIds, $employeeCodeValues, $employeeDmsIds): void {
                 $query->whereIn('user_id', $employeeIds);
-                if ($employeeCodes !== []) {
-                    $query->orWhereIn('user_code', array_keys($employeeCodes));
+                if ($employeeCodeValues !== []) {
+                    $query->orWhereIn('user_code', $employeeCodeValues);
                 }
                 if ($employeeDmsIds !== []) {
                     $query->orWhereIn('dms_user_id', array_keys($employeeDmsIds));
