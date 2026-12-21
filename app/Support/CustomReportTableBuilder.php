@@ -1573,8 +1573,10 @@ final class CustomReportTableBuilder
                 ->whereIn('user_id', $employeeIds)
                 ->whereBetween('date', [$yearStart, $yearEnd])
                 ->get(['user_id', 'date', 'in_time', 'out_time', 'shift_in_time', 'shift_out_time']) as $attendance) {
-                $start = $attendance->in_time ?? $attendance->shift_in_time;
-                $end = $attendance->out_time ?? $attendance->shift_out_time;
+                // Device punches must fall within the attendance record's actual
+                // in/out punch window, not shift timings or neighbouring dates.
+                $start = $attendance->in_time;
+                $end = $attendance->out_time;
                 if ($start === null || $end === null) {
                     continue;
                 }

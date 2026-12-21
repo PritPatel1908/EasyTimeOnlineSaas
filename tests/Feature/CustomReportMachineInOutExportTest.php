@@ -302,4 +302,44 @@ class CustomReportMachineInOutExportTest extends TestCase
             ['2026-01-11', '09:00 AM - 06:00 PM (09:00)'],
         ], $report['rows']);
     }
+
+    public function test_machine_sequence_only_uses_punches_inside_attendance_in_out_window(): void
+    {
+        DB::table('attendances2026')->insert([
+            'user_id' => 7,
+            'date' => '2026-01-12',
+            'in_time' => '2026-01-12 08:30:00',
+            'out_time' => '2026-01-12 17:30:00',
+        ]);
+        DB::table('attendance_logs')->insert([
+            ['user_id' => 7, 'dms_device_id' => 101, 'datetime' => '2026-01-12 07:45:00', 'is_out' => false],
+            ['user_id' => 7, 'dms_device_id' => 101, 'datetime' => '2026-01-12 08:45:00', 'is_out' => false],
+            ['user_id' => 7, 'dms_device_id' => 102, 'datetime' => '2026-01-12 18:15:00', 'is_out' => true],
+            ['user_id' => 7, 'dms_device_id' => 102, 'datetime' => '2026-01-12 17:15:00', 'is_out' => true],
+        ]);
+
+        $employee = new User;
+        $employee->setRawAttributes(['id' => 7, 'code' => 'E001'], true);
+        $report = (new CustomReportTableBuilder)->buildForEmployees(
+            [[
+                'field_name' => 'machine_in_out',
+                'machine_in_out' => [
+                    ['machine_id' => 11, 'sequence' => 1, 'sub_sequence' => 1],
+                    ['machine_id' => 12, 'sequence' => 1, 'sub_sequence' => 2],
+                ],
+            ]],
+            '2026-01-12',
+            '2026-01-12',
+            'vertical',
+            [$employee],
+        );
+
+        $this->assertSame([
+            ['Employee'],
+            ['E001'],
+            [],
+            ['Date', 'Device Seq 1 (Gate IN, Gate OUT)'],
+            ['2026-01-12', '08:45 AM - 05:15 PM (08:30)'],
+        ], $report['rows']);
+    }
 }
