@@ -45,6 +45,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class DashboardController extends Controller
@@ -648,21 +649,7 @@ class DashboardController extends Controller
                 $attendanceStates[$employeeId] = 'absent';
             }
         }
-        $employeeGroupingDefinitions = [
-            'department' => ['label' => 'Department', 'field' => 'department_id', 'model' => Department::class],
-            'company' => ['label' => 'Company', 'field' => 'company_id', 'model' => Company::class],
-            'location' => ['label' => 'Location', 'field' => 'location_id', 'model' => Location::class],
-            'sub_department' => ['label' => 'Sub Department', 'field' => 'sub_department_id', 'model' => SubDepartment::class],
-            'category' => ['label' => 'Category', 'field' => 'category_id', 'model' => Category::class],
-            'sub_category' => ['label' => 'Sub Category', 'field' => 'sub_category_id', 'model' => SubCategory::class],
-            'designation' => ['label' => 'Designation', 'field' => 'designation_id', 'model' => Designation::class],
-            'grade' => ['label' => 'Grade', 'field' => 'grade_id', 'model' => Grade::class],
-            'unit' => ['label' => 'Unit', 'field' => 'unit_id', 'model' => Unit::class],
-            'bus_route' => ['label' => 'Bus Route', 'field' => 'bus_route_id', 'model' => BusRoute::class],
-            'team' => ['label' => 'Team', 'field' => 'team_id', 'model' => Team::class],
-            'canteen_facility' => ['label' => 'Canteen Facility', 'field' => 'canteen_facility_id', 'model' => CanteenFacility::class],
-            'area' => ['label' => 'Area', 'relation' => 'areas', 'model' => Area::class],
-        ];
+        $employeeGroupingDefinitions = $this->employeeGroupingDefinitions();
         $employeeGroupings = [];
         foreach ($employeeGroupingDefinitions as $key => $definition) {
             $masters = $definition['model']::query()->orderBy('id')->get(['id', 'name']);
@@ -696,6 +683,7 @@ class DashboardController extends Controller
 
             $employeeGroupings[$key] = [
                 'label' => $definition['label'],
+                'categoryIds' => $masters->modelKeys(),
                 'categories' => $masters->pluck('name')->all(),
                 'data' => array_values($counts),
                 'summaryCount' => count($employeeIdsWithMaster),
@@ -978,14 +966,23 @@ class DashboardController extends Controller
 
     public function employeeStatus(Request $request): JsonResponse
     {
-        $period = $request->validate([
+        $groupingDefinitions = $this->employeeGroupingDefinitions();
+        $validated = $request->validate([
             'employee_status_period' => ['required', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
-        ])['employee_status_period'];
+            'employee_status_grouping' => ['nullable', Rule::in(array_keys($groupingDefinitions))],
+            'employee_status_master_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $period = $validated['employee_status_period'];
+        $grouping = $validated['employee_status_grouping'] ?? 'department';
+        $masterId = isset($validated['employee_status_master_id'])
+            ? (int) $validated['employee_status_master_id']
+            : null;
         $employees = User::query()
+            ->with('areas:id')
             ->where('user_type', 'employee')
             ->whereNull('left_date')
             ->where('is_inactive', false)
-            ->get([
+            ->get(array_values(array_unique(array_merge([
                 'id',
                 'name',
                 'fname',
@@ -993,30 +990,49 @@ class DashboardController extends Controller
                 'lname',
                 'designation_id',
                 'profile_pic',
-            ]);
+            ], $this->employeeGroupingFields()))));
+        $employees = $this->filterEmployeesByGrouping($employees, $grouping, $masterId);
 
-        return response()->json($this->employeeStatusSummary($employees, now(), $period));
+        return response()->json(array_merge(
+            $this->employeeStatusSummary($employees, now(), $period),
+            [
+                'employeeStatusGrouping' => $grouping,
+                'employeeStatusMasterId' => $masterId,
+            ],
+        ));
     }
 
     public function employeeStatusEmployees(Request $request): JsonResponse
     {
+        $groupingDefinitions = $this->employeeGroupingDefinitions();
         $validated = $request->validate([
             'employee_status_period' => ['required', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
             'status' => ['required', 'in:present,partial_absent,complete_absent,leave'],
+            'employee_status_grouping' => ['nullable', Rule::in(array_keys($groupingDefinitions))],
+            'employee_status_master_id' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'in:10,25,50,100'],
             'search' => ['nullable', 'string', 'max:255'],
         ]);
         $period = $validated['employee_status_period'];
         $status = $validated['status'];
+        $grouping = $validated['employee_status_grouping'] ?? 'department';
+        $masterId = isset($validated['employee_status_master_id'])
+            ? (int) $validated['employee_status_master_id']
+            : null;
         $page = (int) ($validated['page'] ?? 1);
         $perPage = (int) ($validated['per_page'] ?? 10);
         $search = trim($validated['search'] ?? '');
         $employees = User::query()
+            ->with('areas:id')
             ->where('user_type', 'employee')
             ->whereNull('left_date')
             ->where('is_inactive', false)
-            ->get(['id', 'name', 'fname', 'mname', 'lname', 'designation_id']);
+            ->get(array_values(array_unique(array_merge(
+                ['id', 'name', 'fname', 'mname', 'lname', 'designation_id'],
+                $this->employeeGroupingFields(),
+            ))));
+        $employees = $this->filterEmployeesByGrouping($employees, $grouping, $masterId);
         [$startDate, $endDate] = $this->periodDateRange(now(), $period);
         $employeeIds = $employees->pluck('id');
         $leaveStatusCodes = $this->leaveStatusCodes();
@@ -1121,6 +1137,8 @@ class DashboardController extends Controller
 
         return response()->json([
             'employeeStatusPeriod' => $period,
+            'employeeStatusGrouping' => $grouping,
+            'employeeStatusMasterId' => $masterId,
             'status' => $status,
             'search' => $search,
             'employees' => $employeeDetails->forPage($page, $perPage)->values(),
@@ -1914,6 +1932,68 @@ class DashboardController extends Controller
             'employeeStatusPercentages' => $employeeStatusPercentages,
             'topPerformers' => $topPerformers,
         ];
+    }
+
+    /**
+     * @return array<string, array{label: string, field?: string, relation?: string, model: class-string}>
+     */
+    private function employeeGroupingDefinitions(): array
+    {
+        return [
+            'department' => ['label' => 'Department', 'field' => 'department_id', 'model' => Department::class],
+            'company' => ['label' => 'Company', 'field' => 'company_id', 'model' => Company::class],
+            'location' => ['label' => 'Location', 'field' => 'location_id', 'model' => Location::class],
+            'sub_department' => ['label' => 'Sub Department', 'field' => 'sub_department_id', 'model' => SubDepartment::class],
+            'category' => ['label' => 'Category', 'field' => 'category_id', 'model' => Category::class],
+            'sub_category' => ['label' => 'Sub Category', 'field' => 'sub_category_id', 'model' => SubCategory::class],
+            'designation' => ['label' => 'Designation', 'field' => 'designation_id', 'model' => Designation::class],
+            'grade' => ['label' => 'Grade', 'field' => 'grade_id', 'model' => Grade::class],
+            'unit' => ['label' => 'Unit', 'field' => 'unit_id', 'model' => Unit::class],
+            'bus_route' => ['label' => 'Bus Route', 'field' => 'bus_route_id', 'model' => BusRoute::class],
+            'team' => ['label' => 'Team', 'field' => 'team_id', 'model' => Team::class],
+            'canteen_facility' => ['label' => 'Canteen Facility', 'field' => 'canteen_facility_id', 'model' => CanteenFacility::class],
+            'area' => ['label' => 'Area', 'relation' => 'areas', 'model' => Area::class],
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function employeeGroupingFields(): array
+    {
+        return collect($this->employeeGroupingDefinitions())
+            ->pluck('field')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function filterEmployeesByGrouping(
+        EloquentCollection $employees,
+        string $grouping,
+        ?int $masterId,
+    ): EloquentCollection {
+        if ($masterId === null) {
+            return $employees;
+        }
+
+        $definition = $this->employeeGroupingDefinitions()[$grouping];
+        if (! $definition['model']::query()->whereKey($masterId)->exists()) {
+            throw ValidationException::withMessages([
+                'employee_status_master_id' => ['The selected employee grouping value is invalid.'],
+            ]);
+        }
+
+        return $employees
+            ->filter(function (User $employee) use ($definition, $masterId): bool {
+                if (isset($definition['relation'])) {
+                    return $employee->{$definition['relation']}->contains('id', $masterId);
+                }
+
+                return in_array($masterId, $this->idsFrom($employee->{$definition['field']}), true);
+            })
+            ->values();
     }
 
     /**

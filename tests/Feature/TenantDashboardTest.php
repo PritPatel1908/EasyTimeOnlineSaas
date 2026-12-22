@@ -800,6 +800,7 @@ class TenantDashboardTest extends TestCase
         $this->assertCount(4, $response->getData()['structureSections'][1]['cards']);
         $this->assertSame(7, $response->getData()['structureSections'][1]['cards'][2]['count']);
         $this->assertSame(['HR', 'Engineering'], $response->getData()['employeeGroupings']['department']['categories']);
+        $this->assertSame([1, 2], $response->getData()['employeeGroupings']['department']['categoryIds']);
         $this->assertSame([3, 2], $response->getData()['employeeGroupings']['department']['data']);
         $this->assertSame([2, 1], $response->getData()['employeeGroupings']['department']['present']);
         $this->assertSame([0, 1], $response->getData()['employeeGroupings']['department']['absent']);
@@ -823,6 +824,31 @@ class TenantDashboardTest extends TestCase
         $jsonResponse = app(DashboardController::class)->employeeStatus($jsonRequest)->getData(true);
         $this->assertSame('yesterday', $jsonResponse['employeeStatusPeriod']);
         $this->assertSame(1, $jsonResponse['employeeStatusCounts']['present']);
+        $filteredStatusRequest = Request::create(
+            '/dashboard/employee-status',
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            json_encode([
+                'employee_status_period' => 'today',
+                'employee_status_grouping' => 'department',
+                'employee_status_master_id' => 1,
+            ])
+        );
+        $filteredStatusResponse = app(DashboardController::class)
+            ->employeeStatus($filteredStatusRequest)
+            ->getData(true);
+        $this->assertSame(3, $filteredStatusResponse['totalEmployees']);
+        $this->assertSame([
+            'present' => 1,
+            'partial_absent' => 2,
+            'complete_absent' => 0,
+            'leave' => 1,
+        ], $filteredStatusResponse['employeeStatusCounts']);
+        $this->assertSame('department', $filteredStatusResponse['employeeStatusGrouping']);
+        $this->assertSame(1, $filteredStatusResponse['employeeStatusMasterId']);
         $employeeDetailsRequest = Request::create(
             '/dashboard/employee-status/employees',
             'POST',
@@ -848,6 +874,24 @@ class TenantDashboardTest extends TestCase
             'per_page' => 10,
             'total' => 1,
         ], $employeeDetailsResponse['pagination']);
+        $filteredEmployeeDetailsRequest = Request::create(
+            '/dashboard/employee-status/employees',
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            json_encode([
+                'employee_status_period' => 'today',
+                'status' => 'present',
+                'employee_status_grouping' => 'department',
+                'employee_status_master_id' => 1,
+            ])
+        );
+        $filteredEmployeeDetailsResponse = app(DashboardController::class)
+            ->employeeStatusEmployees($filteredEmployeeDetailsRequest)
+            ->getData(true);
+        $this->assertSame(['Employee 2'], array_column($filteredEmployeeDetailsResponse['employees'], 'name'));
         $attendanceOverviewRequest = Request::create(
             '/dashboard/attendance-overview',
             'POST',

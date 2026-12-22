@@ -365,6 +365,28 @@
         flex: 0 0 125px;
     }
 
+    .employee-status-group-select-container {
+        width: 150px;
+        min-width: 125px;
+        flex: 0 1 150px;
+    }
+
+    .employee-status-group-select-container .ts-wrapper,
+    .employee-status-group-select-container .ts-control {
+        width: 100% !important;
+        min-width: 0;
+        height: 38px !important;
+        min-height: 38px !important;
+        box-sizing: border-box;
+    }
+
+    .employee-status-group-select-container .ts-control {
+        display: flex;
+        align-items: center;
+        padding: 6px 10px;
+        font-size: 13px;
+    }
+
     .employee-status-period-select-container .ts-wrapper,
     .employee-status-period-select-container .ts-control {
         width: 125px !important;
@@ -1753,6 +1775,27 @@
                         </div>
                         <h5 class="mb-2">Employee Status</h5>
                         <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="employee-status-group-select-container">
+                                <select class="form-control select2" data-employee-status-grouping
+                                    aria-label="Employee status grouping">
+                                    @foreach ($employeeGroupings as $key => $grouping)
+                                        <option value="{{ $key }}" @selected($key === 'department')>
+                                            By {{ $grouping['label'] }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="employee-status-group-select-container">
+                                <select class="form-control select2" data-employee-status-master
+                                    aria-label="Employee status grouping value">
+                                    <option value="">All Departments</option>
+                                    @foreach ($employeeGroupings['department']['categories'] as $index => $category)
+                                        <option value="{{ $employeeGroupings['department']['categoryIds'][$index] }}">
+                                            {{ $category }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
                             <div class="employee-status-period-select-container">
                                 <select class="form-control select2 employee-status-period-select"
                                     name="employee_status_period" aria-label="Employee Status period"
@@ -4586,6 +4629,12 @@
                     return;
                 }
 
+                const groupingSelect = statusCard.querySelector('[data-employee-status-grouping]');
+                const masterSelect = statusCard.querySelector('[data-employee-status-master]');
+                const groupingDataElement = document.getElementById('employee-grouping-data');
+                const employeeGroupings = groupingDataElement
+                    ? JSON.parse(groupingDataElement.textContent)
+                    : {};
                 const feedback = statusCard.querySelector('[data-employee-status-feedback]');
                 const performerList = statusCard.querySelector('[data-employee-status-performer-list]');
                 const emptyPerformers = statusCard.querySelector('[data-employee-status-empty]');
@@ -4613,9 +4662,62 @@
                 };
                 const numberFormatter = new Intl.NumberFormat();
                 let confirmedPeriod = periodSelect.value;
+                let confirmedGrouping = groupingSelect ? groupingSelect.value : 'department';
+                let confirmedMasterId = masterSelect && masterSelect.value ? masterSelect.value : null;
                 let detailsRequestId = 0;
                 let activeDetailsStatus = null;
                 let searchTimeout = null;
+
+                function setSelectValue(select, value) {
+                    if (select.tomselect) {
+                        select.tomselect.setValue(value, true);
+                    } else {
+                        select.value = value;
+                    }
+                }
+
+                function populateMasterOptions(groupingKey, selectedValue) {
+                    if (!masterSelect) {
+                        return;
+                    }
+
+                    const grouping = employeeGroupings[groupingKey];
+                    if (!grouping) {
+                        return;
+                    }
+
+                    const pluralLabel = /y$/i.test(grouping.label)
+                        ? grouping.label.slice(0, -1) + 'ies'
+                        : grouping.label + 's';
+                    const options = [{
+                        value: '',
+                        text: 'All ' + pluralLabel,
+                    }];
+                    grouping.categories.forEach(function (category, index) {
+                        options.push({
+                            value: String(grouping.categoryIds[index]),
+                            text: category,
+                        });
+                    });
+
+                    if (masterSelect.tomselect) {
+                        masterSelect.tomselect.clear(true);
+                        masterSelect.tomselect.clearOptions();
+                        masterSelect.tomselect.addOptions(options);
+                        masterSelect.tomselect.setValue(selectedValue || '', true);
+                        masterSelect.tomselect.refreshOptions(false);
+                    } else {
+                        masterSelect.replaceChildren();
+                        options.forEach(function (option) {
+                            masterSelect.add(new Option(option.text, option.value));
+                        });
+                        masterSelect.value = selectedValue || '';
+                    }
+                }
+
+                if (groupingSelect && masterSelect) {
+                    populateMasterOptions(groupingSelect.value, confirmedMasterId);
+                }
 
                 function renderPagination(pagination) {
                     if (!detailsPaginationSummary || !detailsPaginationLinks) {
@@ -4759,6 +4861,10 @@
                         },
                         body: JSON.stringify({
                             employee_status_period: selectedPeriod,
+                            employee_status_grouping: groupingSelect ? groupingSelect.value : 'department',
+                            employee_status_master_id: masterSelect && masterSelect.value
+                                ? Number(masterSelect.value)
+                                : null,
                             status: status,
                             page: page,
                             per_page: perPage,
@@ -4780,6 +4886,10 @@
                             if (
                                 !data
                                 || data.employeeStatusPeriod !== selectedPeriod
+                                || data.employeeStatusGrouping !== (groupingSelect ? groupingSelect.value : 'department')
+                                || data.employeeStatusMasterId !== (
+                                    masterSelect && masterSelect.value ? Number(masterSelect.value) : null
+                                )
                                 || data.status !== status
                                 || data.search !== selectedSearch
                                 || !Array.isArray(data.employees)
@@ -4952,10 +5062,20 @@
                     carouselControls.classList.toggle('d-none', performers.length <= 1);
                 }
 
-                periodSelect.addEventListener('change', function () {
+                function updateEmployeeStatus() {
                     const selectedPeriod = periodSelect.value;
+                    const selectedGrouping = groupingSelect ? groupingSelect.value : 'department';
+                    const selectedMasterId = masterSelect && masterSelect.value
+                        ? Number(masterSelect.value)
+                        : null;
                     statusCard.setAttribute('aria-busy', 'true');
                     periodSelect.disabled = true;
+                    if (groupingSelect) {
+                        groupingSelect.disabled = true;
+                    }
+                    if (masterSelect) {
+                        masterSelect.disabled = true;
+                    }
                     feedback.classList.add('d-none');
                     feedback.textContent = '';
 
@@ -4967,7 +5087,11 @@
                             'Content-Type': 'application/json',
                             'X-CSRF-TOKEN': periodSelect.dataset.csrfToken,
                         },
-                        body: JSON.stringify({ employee_status_period: selectedPeriod }),
+                        body: JSON.stringify({
+                            employee_status_period: selectedPeriod,
+                            employee_status_grouping: selectedGrouping,
+                            employee_status_master_id: selectedMasterId,
+                        }),
                     })
                         .then(function (response) {
                             if (!response.ok) {
@@ -4981,6 +5105,8 @@
                                 !data
                                 || !Number.isFinite(data.totalEmployees)
                                 || data.employeeStatusPeriod !== selectedPeriod
+                                || data.employeeStatusGrouping !== selectedGrouping
+                                || data.employeeStatusMasterId !== selectedMasterId
                                 || !data.employeeStatusCounts
                                 || !data.employeeStatusPercentages
                                 || !Array.isArray(data.topPerformers)
@@ -5022,14 +5148,20 @@
 
                             renderPerformers(data.topPerformers);
                             confirmedPeriod = data.employeeStatusPeriod;
+                            confirmedGrouping = data.employeeStatusGrouping;
+                            confirmedMasterId = data.employeeStatusMasterId === null
+                                ? null
+                                : String(data.employeeStatusMasterId);
                             feedback.classList.add('d-none');
                             feedback.textContent = '';
                         })
                         .catch(function () {
-                            if (periodSelect.tomselect) {
-                                periodSelect.tomselect.setValue(confirmedPeriod, true);
-                            } else {
-                                periodSelect.value = confirmedPeriod;
+                            setSelectValue(periodSelect, confirmedPeriod);
+                            if (groupingSelect) {
+                                setSelectValue(groupingSelect, confirmedGrouping);
+                            }
+                            if (masterSelect && groupingSelect) {
+                                populateMasterOptions(confirmedGrouping, confirmedMasterId);
                             }
 
                             feedback.classList.remove('d-none', 'text-muted');
@@ -5038,9 +5170,26 @@
                         })
                         .finally(function () {
                             periodSelect.disabled = false;
+                            if (groupingSelect) {
+                                groupingSelect.disabled = false;
+                            }
+                            if (masterSelect) {
+                                masterSelect.disabled = false;
+                            }
                             statusCard.setAttribute('aria-busy', 'false');
                         });
-                });
+                }
+
+                periodSelect.addEventListener('change', updateEmployeeStatus);
+                if (groupingSelect) {
+                    groupingSelect.addEventListener('change', function () {
+                        populateMasterOptions(groupingSelect.value, null);
+                        updateEmployeeStatus();
+                    });
+                }
+                if (masterSelect) {
+                    masterSelect.addEventListener('change', updateEmployeeStatus);
+                }
             });
 
             document.addEventListener('DOMContentLoaded', function () {
