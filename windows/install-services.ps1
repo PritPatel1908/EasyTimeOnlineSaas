@@ -4,7 +4,8 @@ param(
     [string] $CaddyPath,
     [string] $NssmPath,
     [string] $TlsCertificatePath,
-    [string] $TlsPrivateKeyPath
+    [string] $TlsPrivateKeyPath,
+    [switch] $SkipExistingServices
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,9 +82,13 @@ $serviceNames = @(
     'EasyTimeQueueTenant',
     'EasyTimeScheduler'
 )
+$existingServiceNames = @()
 foreach ($serviceName in $serviceNames) {
     if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
-        throw "Service already exists: $serviceName. Remove or update it before installing."
+        $existingServiceNames += $serviceName
+        if (-not $SkipExistingServices) {
+            throw "Service already exists: $serviceName. Remove or update it before installing, or rerun with -SkipExistingServices to leave it unchanged."
+        }
     }
 }
 
@@ -131,11 +136,17 @@ $services = @(
         Directory = $appRoot
     }
 )
+$servicesToInstall = @($services | Where-Object { $existingServiceNames -notcontains $_.Name })
 
-foreach ($service in $services) {
+foreach ($serviceName in $existingServiceNames) {
+    Write-Output "Skipping existing service without changes: $serviceName"
+}
+
+foreach ($service in $servicesToInstall) {
     Invoke-Nssm @('install', $service.Name, $service.Application, $service.Arguments)
     Invoke-Nssm @('set', $service.Name, 'AppDirectory', $service.Directory)
     Invoke-Nssm @('set', $service.Name, 'Start', 'SERVICE_AUTO_START')
+    Invoke-Nssm @('set', $service.Name, 'AppNoConsole', '1')
 
     $stdoutPath = Join-Path $logDirectory "$($service.Name).out.log"
     $stderrPath = Join-Path $logDirectory "$($service.Name).err.log"
@@ -149,21 +160,23 @@ foreach ($service in $services) {
 $appRootForCaddy = $appRoot.Replace('\', '/')
 $certificatePathForCaddy = $TlsCertificatePath.Replace('\', '/')
 $privateKeyPathForCaddy = $TlsPrivateKeyPath.Replace('\', '/')
-Invoke-Nssm @(
-    'set',
-    'EasyTimeCaddy',
-    'AppEnvironmentExtra',
-    "APP_ROOT=$appRootForCaddy",
-    "TLS_CERT_FILE=$certificatePathForCaddy",
-    "TLS_KEY_FILE=$privateKeyPathForCaddy"
-)
-Invoke-Nssm @('set', 'EasyTimeCaddy', 'DependOnService', 'EasyTimePhpFastCgi')
-
-foreach ($serviceName in $serviceNames) {
-    Invoke-Nssm @('start', $serviceName)
+if ($servicesToInstall.Name -contains 'EasyTimeCaddy') {
+    Invoke-Nssm @(
+        'set',
+        'EasyTimeCaddy',
+        'AppEnvironmentExtra',
+        "APP_ROOT=$appRootForCaddy",
+        "TLS_CERT_FILE=$certificatePathForCaddy",
+        "TLS_KEY_FILE=$privateKeyPathForCaddy"
+    )
+    Invoke-Nssm @('set', 'EasyTimeCaddy', 'DependOnService', 'EasyTimePhpFastCgi')
 }
 
-Write-Output 'Installed and started EasyTime services:'
+foreach ($service in $servicesToInstall) {
+    Invoke-Nssm @('start', $service.Name)
+}
+
+Write-Output 'EasyTime services:'
 $serviceNames | ForEach-Object {
     Get-Service -Name $_ | Select-Object Name, Status
 }

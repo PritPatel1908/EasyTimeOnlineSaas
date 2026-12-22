@@ -93,9 +93,9 @@ C:\Program Files\PHP\php83\
 PowerShell mein verify karein:
 
 ```powershell
-& "C:\Program Files\PHP\php83\php.exe" -v
-& "C:\Program Files\PHP\php83\php-cgi.exe" -v
-& "C:\Program Files\PHP\php83\php.exe" -m
+& "C:\Program Files\PHP\v8.3\php.exe" -v
+& "C:\Program Files\PHP\v8.3\php-cgi.exe" -v
+& "C:\Program Files\PHP\v8.3\php.exe" -m
 ```
 
 `php.ini` mein project/composer ki required extensions enabled hon. Database
@@ -237,20 +237,24 @@ serve karta hai, `/app/*` WebSocket requests ko Reverb par proxy karta hai, aur
 PHP requests ko FastCGI par bhejta hai.
 
 Installer Caddy ke liye `APP_ROOT`, `TLS_CERT_FILE`, aur `TLS_KEY_FILE`
-environment variables set karta hai. Service install karne se pehle isi config
-ko validate karne ke liye PowerShell mein paths set karke run karein:
+environment variables set karta hai. Is workspace ka project root
+`E:\Indian Infotech Work\Softwares\EasyTimeOnlineSaas` hai. PowerShell mein
+project root par jaakar isi config ko validate karein:
 
 ```powershell
+Set-Location 'E:\Indian Infotech Work\Softwares\EasyTimeOnlineSaas'
 $env:APP_ROOT = (Get-Location).Path.Replace('\', '/')
-$env:TLS_CERT_FILE = 'C:/TLS/EasyTimeOnline/certificate.pem'
-$env:TLS_KEY_FILE = 'C:/TLS/EasyTimeOnline/private-key.pem'
+$env:TLS_CERT_FILE = (Resolve-Path '.\ssl\_wildcard.easytimeonlinenew.in+3.pem').Path.Replace('\', '/')
+$env:TLS_KEY_FILE = (Resolve-Path '.\ssl\_wildcard.easytimeonlinenew.in+3-key.pem').Path.Replace('\', '/')
 & 'C:\Tools\Caddy\caddy.exe' validate --config .\windows\Caddyfile --adapter caddyfile
 ```
 
-`TLS_CERT_FILE` aur `TLS_KEY_FILE` ko Step 3 ke actual protected paths se
-replace karein. Agar project ke `ssl` files use kar rahe hain, unke absolute
-paths dein. Validation error aaye to service install karne se pehle usse fix
-karein.
+Yeh commands project ke maujooda `ssl` certificate/key files ko use karti
+hain. Production mein Step 3 ke mutabiq private key ko repository se bahar
+protected folder mein rakhein, aur `TLS_CERT_FILE`/`TLS_KEY_FILE` ko unke
+absolute paths se set karein. Agar Caddy kisi aur location par install hai,
+`C:\Tools\Caddy\caddy.exe` ko uske actual path se replace karein.
+Validation error aaye to service install karne se pehle usse fix karein.
 
 ## 9. Windows services install aur start karein
 
@@ -259,26 +263,101 @@ karein.
 2. Project root par jaayein:
 
    ```powershell
-   Set-Location 'C:\Apps\EasyTimeOnlineSaas'
+   Set-Location 'E:\Indian Infotech Work\Softwares\EasyTimeOnlineSaas'
    ```
 
 3. Installer ko actual binary paths aur secure TLS paths ke saath run karein:
 
    ```powershell
    .\windows\install-services.ps1 `
-     -PhpPath 'C:\Program Files\PHP\php83\php.exe' `
-     -PhpCgiPath 'C:\Program Files\PHP\php83\php-cgi.exe' `
+     -PhpPath 'C:\Program Files\PHP\v8.3\php.exe' `
+     -PhpCgiPath 'C:\Program Files\PHP\v8.3\php-cgi.exe' `
      -CaddyPath 'C:\Tools\Caddy\caddy.exe' `
      -NssmPath 'C:\Tools\nssm\win64\nssm.exe' `
-     -TlsCertificatePath 'C:\TLS\EasyTimeOnline\certificate.pem' `
-     -TlsPrivateKeyPath 'C:\TLS\EasyTimeOnline\private-key.pem'
+     -TlsCertificatePath 'E:\Indian Infotech Work\Softwares\EasyTimeOnlineSaas\ssl\certificate.pem' `
+     -TlsPrivateKeyPath 'E:\Indian Infotech Work\Softwares\EasyTimeOnlineSaas\ssl\private-key.pem' `
+     -SkipExistingServices
    ```
 
-4. Script ko first run par chhe services install aur start karni chahiye.
-   Existing service name milne par installer jaan-bujhkar stop hota hai; woh
-   existing service ko overwrite nahi karta. Partial failure par `Get-Service
-   EasyTime*` se check karein aur logs dekh kar cause resolve karein; bina
-   existing registrations clear/repair kiye script dobara na chalayein.
+4. `-SkipExistingServices` ke saath installer existing services ko bina
+   reconfigure/restart kiye chhodta hai, aur sirf missing services install aur
+   start karta hai. Agar `EasyTimeCaddy` pehle se installed hai, uski current
+   certificate/configuration settings waise hi rahengi. Existing services
+   skip nahi karne hon to switch hata dein; installer phir existing service
+   par ruk jayega. Partial failure par `Get-Service EasyTime*` se check karein
+   aur logs dekh kar cause resolve karein.
+
+   NSSM 2.24 ke saath modern Windows par services start na hon (jaise
+   Event 1050/1051 ya processes turant exit hon), to elevated PowerShell mein
+   pehle sabhi existing services stop karke `AppNoConsole` workaround set
+   karein:
+
+   ```powershell
+   $nssm = 'C:\Tools\nssm\win64\nssm.exe'
+   $services = @(
+     'EasyTimePhpFastCgi',
+     'EasyTimeCaddy',
+     'EasyTimeReverb',
+     'EasyTimeQueueCentral',
+     'EasyTimeQueueTenant',
+     'EasyTimeScheduler'
+   )
+   Get-Service -Name $services |
+     Where-Object { $_.Status -ne 'Stopped' } |
+     Stop-Service -Force
+   foreach ($service in $services) {
+     & $nssm set $service AppNoConsole 1
+     if ($LASTEXITCODE -ne 0) { throw "Could not set AppNoConsole for $service" }
+   }
+   Start-Service -Name $services
+   Get-Service -Name $services
+   ```
+
+   Agar services phir bhi `Paused` hon, installed NSSM `2.24` (2014) ko
+   official NSSM `2.24-101` ya newer build se replace karein. Elevated
+   PowerShell mein pehle services stop karke official x64 build download aur
+   existing NSSM executable ka backup banayein:
+
+   ```powershell
+   $nssmPath = 'C:\Tools\nssm\win64\nssm.exe'
+   $services = @(
+     'EasyTimePhpFastCgi',
+     'EasyTimeCaddy',
+     'EasyTimeReverb',
+     'EasyTimeQueueCentral',
+     'EasyTimeQueueTenant',
+     'EasyTimeScheduler'
+   )
+   Get-Service -Name $services |
+     Where-Object { $_.Status -ne 'Stopped' } |
+     Stop-Service -Force
+
+   $zip = Join-Path $env:TEMP 'nssm-2.24-101-g897c7ad.zip'
+   $extract = Join-Path $env:TEMP 'nssm-2.24-101-g897c7ad'
+   Invoke-WebRequest `
+     -Uri 'https://nssm.cc/ci/nssm-2.24-101-g897c7ad.zip' `
+     -OutFile $zip
+   Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+   $newNssm = Get-ChildItem -LiteralPath $extract -Filter nssm.exe -Recurse |
+     Where-Object { $_.FullName -match '\\win64\\nssm.exe$' } |
+     Select-Object -First 1 -ExpandProperty FullName
+   if (-not $newNssm) { throw 'The downloaded x64 NSSM executable was not found.' }
+
+   $backup = "$nssmPath.backup-2.24"
+   if (-not (Test-Path -LiteralPath $backup)) {
+     Copy-Item -LiteralPath $nssmPath -Destination $backup
+   }
+   Copy-Item -LiteralPath $newNssm -Destination $nssmPath -Force
+   (Get-Item -LiteralPath $nssmPath).VersionInfo |
+     Select-Object FileVersion,ProductVersion
+   ```
+
+   Version verify karne ke baad services start karke status check karein:
+
+   ```powershell
+   Start-Service -Name $services
+   Get-Service -Name $services
+   ```
 
 5. Services default Windows service identity ke under install hoti hain.
    Production mein `services.msc` ke **Log On** tab se dedicated least-
@@ -386,7 +465,7 @@ secrets regenerate na karein.
 | Symptom | Kya check karein |
 | --- | --- |
 | Service install command missing | Elevated PowerShell use karein; Caddy/NSSM paths sahi dein. |
-| Installer kahe service already exists | `Get-Service EasyTime*` aur NSSM registrations inspect karein; installer existing services overwrite nahi karta. |
+| Installer kahe service already exists | Agar existing service ko preserve karke baaki install karne hain, `-SkipExistingServices` use karein; warna `Get-Service EasyTime*` aur NSSM registrations inspect karke pehle existing service ko repair/remove karein. |
 | `EasyTimeCaddy` start nahi hota | Caddy validate command chalayein; cert/key paths, read ACL, expiry, SAN, port `4015`, aur Caddy error log check karein. |
 | Browser certificate warning | URL ka hostname certificate SAN se match kare, chain complete ho, aur correct certificate deploy hua ho. |
 | HTTP 502/blank response | `EasyTimePhpFastCgi` status/logs, `php-cgi.exe`, PHP extensions aur loopback `9000` check karein. |
