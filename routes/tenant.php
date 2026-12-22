@@ -159,6 +159,10 @@ foreach ($tenantBaseDomains as $tenantBaseDomain) {
                     ->name('tenant.dashboard.employee-status.employees');
                 Route::post('/dashboard/attendance-overview', [DashboardController::class, 'attendanceOverview'])
                     ->name('tenant.dashboard.attendance-overview');
+                Route::post('/dashboard/late-coming-trend', [DashboardController::class, 'lateComingTrend'])
+                    ->name('tenant.dashboard.late-coming-trend');
+                Route::post('/dashboard/early-going-trend', [DashboardController::class, 'earlyGoingTrend'])
+                    ->name('tenant.dashboard.early-going-trend');
                 Route::get('/dashboard/live-punch', [DashboardController::class, 'livePunch'])
                     ->name('tenant.dashboard.live-punch');
                 Route::post('/dashboard/leave-conflicts', [DashboardController::class, 'leaveConflicts'])

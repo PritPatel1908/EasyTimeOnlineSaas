@@ -2020,6 +2020,140 @@
             </div>
             <!-- /Attendance Overview -->
 
+            <!-- Late Coming Trend -->
+            <div class="d-flex"
+                data-dashboard-static-widget="late-coming-trend"
+                data-dashboard-widget-label="Late Coming Trend"
+                data-dashboard-widget-width="6">
+                <div class="card flex-fill" data-late-coming-trend-card aria-busy="false">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Late Coming Trend section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Late Coming Trend position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <h5 class="mb-2">Late Coming Trend</h5>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="employee-status-period-select-container">
+                                <select class="form-control select2 employee-status-period-select"
+                                    name="late_coming_trend_period" aria-label="Late Coming Trend period"
+                                    data-late-coming-trend-period
+                                    data-late-coming-trend-url="{{ url('dashboard/late-coming-trend') }}"
+                                    data-csrf-token="{{ csrf_token() }}">
+                                    <option value="today" @selected($lateComingTrend['lateComingTrendPeriod'] === 'today')>Today</option>
+                                    <option value="yesterday" @selected($lateComingTrend['lateComingTrendPeriod'] === 'yesterday')>Yesterday</option>
+                                    <option value="this_week" @selected($lateComingTrend['lateComingTrendPeriod'] === 'this_week')>This Week</option>
+                                    <option value="last_week" @selected($lateComingTrend['lateComingTrendPeriod'] === 'last_week')>Last Week</option>
+                                    <option value="this_month" @selected($lateComingTrend['lateComingTrendPeriod'] === 'this_month')>This Month</option>
+                                    <option value="last_month" @selected($lateComingTrend['lateComingTrendPeriod'] === 'last_month')>Last Month</option>
+                                </select>
+                            </div>
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Late Coming Trend card width">
+                                    <option value="12">1/1</option>
+                                    <option value="6" selected>1/2</option>
+                                    <option value="4">1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="6" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="small text-danger d-none mb-2" data-late-coming-trend-feedback role="status"
+                            aria-live="polite"></div>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <p class="fs-13 mb-0">Late employees</p>
+                            <h3 class="mb-0" data-late-coming-trend-total>{{ number_format($lateComingTrend['lateComingTrendTotal']) }}</h3>
+                        </div>
+                        <div id="late-coming-trend-chart"
+                            data-late-coming-trend-chart
+                            data-late-coming-trend-labels="{{ e(json_encode($lateComingTrend['lateComingTrendLabels'])) }}"
+                            data-late-coming-trend-series="{{ e(json_encode($lateComingTrend['lateComingTrendSeries'])) }}"
+                            style="min-height: 220px;"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- /Late Coming Trend -->
+
+            <!-- Early Going Trend -->
+            <div class="d-flex"
+                data-dashboard-static-widget="early-going-trend"
+                data-dashboard-widget-label="Early Going Trend"
+                data-dashboard-widget-width="6">
+                <div class="card flex-fill" data-early-going-trend-card aria-busy="false">
+                    <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                        <div class="dashboard-widget-position-controls">
+                            <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                data-dashboard-drag-handle aria-label="Move Early Going Trend section"
+                                title="Drag to move">
+                                <i class="ti ti-grip-vertical"></i>
+                            </button>
+                            <button type="button" class="btn btn-white border btn-sm"
+                                data-dashboard-widget-lock aria-label="Lock Early Going Trend position"
+                                aria-pressed="false" title="Lock position">
+                                <i class="ti ti-lock-open"></i>
+                            </button>
+                        </div>
+                        <h5 class="mb-2">Early Going Trend</h5>
+                        <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                            <div class="employee-status-period-select-container">
+                                <select class="form-control select2 employee-status-period-select"
+                                    name="early_going_trend_period" aria-label="Early Going Trend period"
+                                    data-early-going-trend-period
+                                    data-early-going-trend-url="{{ url('dashboard/early-going-trend') }}"
+                                    data-csrf-token="{{ csrf_token() }}">
+                                    <option value="today" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'today')>Today</option>
+                                    <option value="yesterday" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'yesterday')>Yesterday</option>
+                                    <option value="this_week" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'this_week')>This Week</option>
+                                    <option value="last_week" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'last_week')>Last Week</option>
+                                    <option value="this_month" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'this_month')>This Month</option>
+                                    <option value="last_month" @selected($earlyGoingTrend['earlyGoingTrendPeriod'] === 'last_month')>Last Month</option>
+                                </select>
+                            </div>
+                            <div class="dashboard-widget-width-select-container">
+                                <select class="form-control select2 dashboard-widget-width-select"
+                                    data-dashboard-width-select aria-label="Early Going Trend card width">
+                                    <option value="12">1/1</option>
+                                    <option value="6" selected>1/2</option>
+                                    <option value="4">1/3</option>
+                                    <option value="auto">Auto</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                    data-dashboard-custom-width-input min="1" max="12" step="1" value="6" required hidden
+                                    aria-label="Custom card width in columns" title="Enter 1 to 12 columns">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="small text-danger d-none mb-2" data-early-going-trend-feedback role="status"
+                            aria-live="polite"></div>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <p class="fs-13 mb-0">Early going employees</p>
+                            <h3 class="mb-0" data-early-going-trend-total>{{ number_format($earlyGoingTrend['earlyGoingTrendTotal']) }}</h3>
+                        </div>
+                        <div id="early-going-trend-chart"
+                            data-early-going-trend-chart
+                            data-early-going-trend-labels="{{ e(json_encode($earlyGoingTrend['earlyGoingTrendLabels'])) }}"
+                            data-early-going-trend-series="{{ e(json_encode($earlyGoingTrend['earlyGoingTrendSeries'])) }}"
+                            style="min-height: 220px;"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- /Early Going Trend -->
+
             <!-- Clock-In/Out -->
             <div class="d-flex" data-dashboard-static-widget="clock-in-out"
                 data-dashboard-widget-label="Clock-In/Out"
@@ -4974,6 +5108,259 @@
 
                             feedback.classList.remove('d-none');
                             feedback.textContent = 'Unable to update Leave Details. Please try again.';
+                        })
+                        .finally(function () {
+                            periodSelect.disabled = false;
+                            card.setAttribute('aria-busy', 'false');
+                        });
+                });
+            });
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const periodSelect = document.querySelector('[data-late-coming-trend-period]');
+                const card = periodSelect && periodSelect.closest('[data-late-coming-trend-card]');
+                if (!periodSelect || !card) {
+                    return;
+                }
+
+                const chartElement = card.querySelector('[data-late-coming-trend-chart]');
+                const feedback = card.querySelector('[data-late-coming-trend-feedback]');
+                const totalElement = card.querySelector('[data-late-coming-trend-total]');
+                const numberFormatter = new Intl.NumberFormat();
+                let confirmedPeriod = periodSelect.value;
+                let chart = null;
+
+                function parseChartData(element) {
+                    try {
+                        return {
+                            labels: JSON.parse(element.dataset.lateComingTrendLabels || '[]'),
+                            series: JSON.parse(element.dataset.lateComingTrendSeries || '[]'),
+                        };
+                    } catch (error) {
+                        return { labels: [], series: [] };
+                    }
+                }
+
+                function renderChart(labels, series) {
+                    if (typeof window.ApexCharts !== 'function') {
+                        feedback.classList.remove('d-none');
+                        feedback.textContent = 'Late Coming Trend chart could not be loaded.';
+                        return;
+                    }
+
+                    const options = {
+                        chart: {
+                            type: 'line',
+                            height: 220,
+                            toolbar: { show: false },
+                            zoom: { enabled: false },
+                        },
+                        colors: ['#0C4B5E'],
+                        series: [{ name: 'Late employees', data: series }],
+                        labels: labels,
+                        xaxis: {
+                            categories: labels,
+                            tickAmount: Math.min(labels.length, 10),
+                            labels: { rotate: -35, style: { fontSize: '11px' } },
+                        },
+                        yaxis: {
+                            min: 0,
+                            forceNiceScale: true,
+                            labels: { formatter: function (value) { return Math.round(value); } },
+                        },
+                        stroke: { curve: 'smooth', width: 3 },
+                        markers: { size: 4, colors: ['#0C4B5E'], strokeWidth: 2 },
+                        grid: { borderColor: '#EEF0F5', strokeDashArray: 4 },
+                        dataLabels: { enabled: false },
+                        tooltip: { y: { formatter: function (value) { return numberFormatter.format(value) + ' late'; } } },
+                    };
+
+                    if (chart) {
+                        chart.updateOptions(options);
+                        chart.updateSeries(options.series);
+                    } else {
+                        chart = new window.ApexCharts(chartElement, options);
+                        chart.render();
+                    }
+                }
+
+                const initialData = parseChartData(chartElement);
+                renderChart(initialData.labels, initialData.series);
+
+                periodSelect.addEventListener('change', function () {
+                    const selectedPeriod = periodSelect.value;
+                    card.setAttribute('aria-busy', 'true');
+                    periodSelect.disabled = true;
+                    feedback.classList.add('d-none');
+                    feedback.textContent = '';
+
+                    fetch(periodSelect.dataset.lateComingTrendUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': periodSelect.dataset.csrfToken,
+                        },
+                        body: JSON.stringify({ late_coming_trend_period: selectedPeriod }),
+                    })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('Late Coming Trend request failed.');
+                            }
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            if (
+                                !data
+                                || data.lateComingTrendPeriod !== selectedPeriod
+                                || !Array.isArray(data.lateComingTrendLabels)
+                                || !Array.isArray(data.lateComingTrendSeries)
+                                || data.lateComingTrendLabels.length !== data.lateComingTrendSeries.length
+                                || !Number.isFinite(data.lateComingTrendTotal)
+                                || data.lateComingTrendTotal < 0
+                            ) {
+                                throw new Error('Late Coming Trend response is invalid.');
+                            }
+
+                            chartElement.dataset.lateComingTrendLabels = JSON.stringify(data.lateComingTrendLabels);
+                            chartElement.dataset.lateComingTrendSeries = JSON.stringify(data.lateComingTrendSeries);
+                            totalElement.textContent = numberFormatter.format(data.lateComingTrendTotal);
+                            renderChart(data.lateComingTrendLabels, data.lateComingTrendSeries);
+                            confirmedPeriod = data.lateComingTrendPeriod;
+                        })
+                        .catch(function () {
+                            if (periodSelect.tomselect) {
+                                periodSelect.tomselect.setValue(confirmedPeriod, true);
+                            } else {
+                                periodSelect.value = confirmedPeriod;
+                            }
+                            feedback.classList.remove('d-none');
+                            feedback.textContent = 'Unable to update Late Coming Trend. Please try again.';
+                        })
+                        .finally(function () {
+                            periodSelect.disabled = false;
+                            card.setAttribute('aria-busy', 'false');
+                        });
+                });
+            });
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const periodSelect = document.querySelector('[data-early-going-trend-period]');
+                const card = periodSelect && periodSelect.closest('[data-early-going-trend-card]');
+                if (!periodSelect || !card) {
+                    return;
+                }
+
+                const chartElement = card.querySelector('[data-early-going-trend-chart]');
+                const feedback = card.querySelector('[data-early-going-trend-feedback]');
+                const totalElement = card.querySelector('[data-early-going-trend-total]');
+                const numberFormatter = new Intl.NumberFormat();
+                let confirmedPeriod = periodSelect.value;
+                let chart = null;
+
+                function parseChartData() {
+                    try {
+                        return {
+                            labels: JSON.parse(chartElement.dataset.earlyGoingTrendLabels || '[]'),
+                            series: JSON.parse(chartElement.dataset.earlyGoingTrendSeries || '[]'),
+                        };
+                    } catch (error) {
+                        return { labels: [], series: [] };
+                    }
+                }
+
+                function renderChart(labels, series) {
+                    if (typeof window.ApexCharts !== 'function') {
+                        feedback.classList.remove('d-none');
+                        feedback.textContent = 'Early Going Trend chart could not be loaded.';
+                        return;
+                    }
+
+                    const options = {
+                        chart: { type: 'line', height: 220, toolbar: { show: false }, zoom: { enabled: false } },
+                        colors: ['#775DD0'],
+                        series: [{ name: 'Early going employees', data: series }],
+                        labels: labels,
+                        xaxis: {
+                            categories: labels,
+                            tickAmount: Math.min(labels.length, 10),
+                            labels: { rotate: -35, style: { fontSize: '11px' } },
+                        },
+                        yaxis: {
+                            min: 0,
+                            forceNiceScale: true,
+                            labels: { formatter: function (value) { return Math.round(value); } },
+                        },
+                        stroke: { curve: 'smooth', width: 3 },
+                        markers: { size: 4, colors: ['#775DD0'], strokeWidth: 2 },
+                        grid: { borderColor: '#EEF0F5', strokeDashArray: 4 },
+                        dataLabels: { enabled: false },
+                        tooltip: { y: { formatter: function (value) { return numberFormatter.format(value) + ' early'; } } },
+                    };
+
+                    if (chart) {
+                        chart.updateOptions(options);
+                        chart.updateSeries(options.series);
+                    } else {
+                        chart = new window.ApexCharts(chartElement, options);
+                        chart.render();
+                    }
+                }
+
+                const initialData = parseChartData();
+                renderChart(initialData.labels, initialData.series);
+
+                periodSelect.addEventListener('change', function () {
+                    const selectedPeriod = periodSelect.value;
+                    card.setAttribute('aria-busy', 'true');
+                    periodSelect.disabled = true;
+                    feedback.classList.add('d-none');
+                    feedback.textContent = '';
+
+                    fetch(periodSelect.dataset.earlyGoingTrendUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': periodSelect.dataset.csrfToken,
+                        },
+                        body: JSON.stringify({ early_going_trend_period: selectedPeriod }),
+                    })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('Early Going Trend request failed.');
+                            }
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            if (
+                                !data
+                                || data.earlyGoingTrendPeriod !== selectedPeriod
+                                || !Array.isArray(data.earlyGoingTrendLabels)
+                                || !Array.isArray(data.earlyGoingTrendSeries)
+                                || data.earlyGoingTrendLabels.length !== data.earlyGoingTrendSeries.length
+                                || !Number.isFinite(data.earlyGoingTrendTotal)
+                                || data.earlyGoingTrendTotal < 0
+                            ) {
+                                throw new Error('Early Going Trend response is invalid.');
+                            }
+
+                            chartElement.dataset.earlyGoingTrendLabels = JSON.stringify(data.earlyGoingTrendLabels);
+                            chartElement.dataset.earlyGoingTrendSeries = JSON.stringify(data.earlyGoingTrendSeries);
+                            totalElement.textContent = numberFormatter.format(data.earlyGoingTrendTotal);
+                            renderChart(data.earlyGoingTrendLabels, data.earlyGoingTrendSeries);
+                            confirmedPeriod = data.earlyGoingTrendPeriod;
+                        })
+                        .catch(function () {
+                            if (periodSelect.tomselect) {
+                                periodSelect.tomselect.setValue(confirmedPeriod, true);
+                            } else {
+                                periodSelect.value = confirmedPeriod;
+                            }
+                            feedback.classList.remove('d-none');
+                            feedback.textContent = 'Unable to update Early Going Trend. Please try again.';
                         })
                         .finally(function () {
                             periodSelect.disabled = false;

@@ -246,6 +246,12 @@ class DashboardController extends Controller
         $attendanceOverviewPeriod = request()->validate([
             'attendance_overview_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
         ])['attendance_overview_period'] ?? 'today';
+        $lateComingTrendPeriod = request()->validate([
+            'late_coming_trend_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['late_coming_trend_period'] ?? 'today';
+        $earlyGoingTrendPeriod = request()->validate([
+            'early_going_trend_period' => ['nullable', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['early_going_trend_period'] ?? 'today';
         $activeEmployees = User::query()
             ->where('user_type', 'employee')
             ->whereNull('left_date')
@@ -961,6 +967,8 @@ class DashboardController extends Controller
             'attendanceDaySummary' => $attendanceDaySummary,
             'currentUserAttendanceDaySummary' => $currentUserAttendanceDaySummary,
             'currentUserAttendanceProgress' => $currentUserAttendanceProgress,
+            'lateComingTrend' => $this->lateComingTrendSummary($today, $lateComingTrendPeriod),
+            'earlyGoingTrend' => $this->earlyGoingTrendSummary($today, $earlyGoingTrendPeriod),
         ], $employeeStatusData, $this->attendanceOverviewSummary(
             (int) ($user?->getAuthIdentifier() ?? 0),
             $today,
@@ -1136,6 +1144,30 @@ class DashboardController extends Controller
             now(),
             $period,
         ));
+    }
+
+    public function lateComingTrend(Request $request): JsonResponse
+    {
+        $period = $request->validate([
+            'late_coming_trend_period' => ['required', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['late_coming_trend_period'];
+
+        return response()->json([
+            'lateComingTrendPeriod' => $period,
+            ...$this->lateComingTrendSummary(now(), $period),
+        ]);
+    }
+
+    public function earlyGoingTrend(Request $request): JsonResponse
+    {
+        $period = $request->validate([
+            'early_going_trend_period' => ['required', 'in:today,yesterday,this_week,last_week,this_month,last_month'],
+        ])['early_going_trend_period'];
+
+        return response()->json([
+            'earlyGoingTrendPeriod' => $period,
+            ...$this->earlyGoingTrendSummary(now(), $period),
+        ]);
     }
 
     public function leaveConflicts(Request $request): JsonResponse
@@ -1986,6 +2018,118 @@ class DashboardController extends Controller
             'attendanceOverviewPeriod' => $period,
             'attendanceOverviewTotal' => $attendanceRows->count(),
             'attendanceOverviewCounts' => $counts,
+        ];
+    }
+
+    /**
+     * @return array{lateComingTrendPeriod: string, lateComingTrendLabels: array<int, string>, lateComingTrendSeries: array<int, int>, lateComingTrendTotal: int}
+     */
+    private function lateComingTrendSummary(Carbon $today, string $period): array
+    {
+        [$startDate, $endDate] = $this->periodDateRange($today, $period);
+        $countsByDate = [];
+
+        for ($date = $startDate->copy()->startOfDay(); $date->lte($endDate); $date->addDay()) {
+            $countsByDate[$date->toDateString()] = 0;
+        }
+
+        for ($year = (int) $startDate->year; $year <= (int) $endDate->year; $year++) {
+            if (! Schema::hasTable('attendances'.$year)) {
+                continue;
+            }
+
+            $yearStart = $year === (int) $startDate->year
+                ? $startDate->toDateString()
+                : $year.'-01-01';
+            $yearEnd = $year === (int) $endDate->year
+                ? $endDate->toDateString()
+                : $year.'-12-31';
+
+            Attendance::year($year)
+                ->whereBetween('date', [$yearStart, $yearEnd])
+                ->where('is_late', true)
+                ->get(['date'])
+                ->each(function (Attendance $attendance) use (&$countsByDate): void {
+                    $date = $attendance->date?->toDateString();
+                    if ($date !== null && array_key_exists($date, $countsByDate)) {
+                        $countsByDate[$date]++;
+                    }
+                });
+        }
+
+        $labels = [];
+        $series = [];
+        foreach ($countsByDate as $date => $count) {
+            $labels[] = Carbon::parse($date)->format($startDate->isSameDay($endDate) ? 'g:i A' : 'd M');
+            $series[] = $count;
+        }
+
+        if ($startDate->isSameDay($endDate)) {
+            $labels = [$startDate->format('d M')];
+            $series = [array_sum($series)];
+        }
+
+        return [
+            'lateComingTrendPeriod' => $period,
+            'lateComingTrendLabels' => $labels,
+            'lateComingTrendSeries' => $series,
+            'lateComingTrendTotal' => array_sum($series),
+        ];
+    }
+
+    /**
+     * @return array{earlyGoingTrendPeriod: string, earlyGoingTrendLabels: array<int, string>, earlyGoingTrendSeries: array<int, int>, earlyGoingTrendTotal: int}
+     */
+    private function earlyGoingTrendSummary(Carbon $today, string $period): array
+    {
+        [$startDate, $endDate] = $this->periodDateRange($today, $period);
+        $countsByDate = [];
+
+        for ($date = $startDate->copy()->startOfDay(); $date->lte($endDate); $date->addDay()) {
+            $countsByDate[$date->toDateString()] = 0;
+        }
+
+        for ($year = (int) $startDate->year; $year <= (int) $endDate->year; $year++) {
+            if (! Schema::hasTable('attendances'.$year)) {
+                continue;
+            }
+
+            $yearStart = $year === (int) $startDate->year
+                ? $startDate->toDateString()
+                : $year.'-01-01';
+            $yearEnd = $year === (int) $endDate->year
+                ? $endDate->toDateString()
+                : $year.'-12-31';
+
+            Attendance::year($year)
+                ->whereBetween('date', [$yearStart, $yearEnd])
+                ->where('is_early', true)
+                ->get(['date'])
+                ->each(function (Attendance $attendance) use (&$countsByDate): void {
+                    $date = $attendance->date?->toDateString();
+                    if ($date !== null && array_key_exists($date, $countsByDate)) {
+                        $countsByDate[$date]++;
+                    }
+                });
+        }
+
+        $labels = [];
+        $series = [];
+        foreach ($countsByDate as $date => $count) {
+            $labels[] = Carbon::parse($date)->format('d M');
+            $series[] = $count;
+        }
+
+        if ($startDate->isSameDay($endDate)) {
+            $labels = [$startDate->format('d M')];
+            $series = [array_sum($series)];
+        }
+
+        return [
+            'earlyGoingTrendPeriod' => $period,
+            'earlyGoingTrendLabels' => $labels,
+            'earlyGoingTrendSeries' => $series,
+            'earlyGoingTrendTotal' => array_sum($series),
         ];
     }
 
