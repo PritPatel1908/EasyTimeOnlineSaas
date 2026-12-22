@@ -82,6 +82,13 @@ host, then rebuild assets with `npm run build`. In production, run Reverb under
 a process manager and proxy secure WebSocket traffic (`wss://`) through the
 web server. Restrict allowed origins to the app's domains.
 
+## Windows HTTPS service
+
+For the complete Windows deployment, including PHP/Caddy/NSSM prerequisites,
+TLS key handling, `.env`, database and asset setup, service installation,
+firewall, verification, updates, and troubleshooting, follow the
+[Windows HTTPS deployment guide](./WINDOWS_HTTPS_SERVICE_SETUP.md).
+
 ## Queue
 
 # Central jobs
