@@ -74,6 +74,11 @@
         opacity: .45;
     }
 
+    .dashboard-machine-status-list {
+        max-height: 360px;
+        overflow-y: auto;
+    }
+
     #dashboard-widget-grid,
     #dashboard-widget-grid-secondary,
     #dashboard-widget-grid-tertiary,
@@ -1530,6 +1535,87 @@
                 </div>
             </div>
             <!-- /Employees By Department -->
+
+            @if ($canViewMachineStatus)
+                <div class="d-flex"
+                    data-dashboard-widget="machine-status"
+                    data-dashboard-widget-label="Machine Status"
+                    data-dashboard-widget-locked="false"
+                    data-dashboard-widget-width="6">
+                    <div class="card flex-fill">
+                        <div class="card-header pb-2 d-flex align-items-center justify-content-between flex-wrap dashboard-widget-positioned-header">
+                            <div class="dashboard-widget-position-controls">
+                                <button type="button" class="btn btn-white border btn-sm dashboard-widget-drag-handle"
+                                    data-dashboard-drag-handle aria-label="Move Machine Status section"
+                                    title="Drag to move">
+                                    <i class="ti ti-grip-vertical"></i>
+                                </button>
+                                <button type="button" class="btn btn-white border btn-sm"
+                                    data-dashboard-widget-lock aria-label="Lock Machine Status position"
+                                    aria-pressed="false" title="Lock position">
+                                    <i class="ti ti-lock-open"></i>
+                                </button>
+                            </div>
+                            <div class="dashboard-widget-title-group">
+                                <h5 class="mb-1">Machine Network Status</h5>
+                                <p class="fs-13 text-muted mb-0">Current saved status by area</p>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mb-2 dashboard-widget-header-controls">
+                                <a href="{{ url('company-structure/machines') }}"
+                                    class="btn btn-white border btn-sm">View Machines</a>
+                                <div class="dashboard-widget-width-select-container">
+                                    <select class="form-control select2 dashboard-widget-width-select"
+                                        data-dashboard-width-select aria-label="Machine Status card width">
+                                        <option value="12">1/1</option>
+                                        <option value="6" selected>1/2</option>
+                                        <option value="4">1/3</option>
+                                        <option value="auto">Auto</option>
+                                        <option value="custom">Custom</option>
+                                    </select>
+                                    <input type="number" class="form-control dashboard-widget-custom-width-input"
+                                        data-dashboard-custom-width-input min="1" max="12" step="1" value="6"
+                                        required hidden aria-label="Custom Machine Status width in columns"
+                                        title="Enter 1 to 12 columns">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            @if ($machineStatusByArea->isEmpty())
+                                <p class="text-muted text-center py-4 mb-0">
+                                    No machines are available for your data policy.
+                                </p>
+                            @else
+                                <div class="dashboard-machine-status-list">
+                                    @foreach ($machineStatusByArea as $areaStatus)
+                                        <div class="border rounded p-3 mb-3">
+                                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                                <h6 class="mb-0">{{ $areaStatus['area'] }}</h6>
+                                                <span class="text-muted fs-13">{{ $areaStatus['total'] }} machines</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                                <span class="badge badge-soft-success">{{ $areaStatus['online'] }} Online</span>
+                                                <span class="badge badge-soft-danger">{{ $areaStatus['offline'] }} Offline</span>
+                                            </div>
+                                            @foreach ($areaStatus['machines'] as $machine)
+                                                <div class="d-flex align-items-center justify-content-between gap-2 border-top py-2">
+                                                    <span class="text-truncate" title="{{ $machine['name'] }}">
+                                                        {{ $machine['name'] }}
+                                                    </span>
+                                                    <span class="badge badge-soft-{{ match ($machine['status_key']) {
+                                                        'online' => 'success',
+                                                        'offline' => 'danger',
+                                                        default => 'secondary',
+                                                    } }} flex-shrink-0">{{ $machine['status'] }}</span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            @endif
 
         </div>
 

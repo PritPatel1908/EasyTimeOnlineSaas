@@ -837,6 +837,36 @@ class DashboardController extends Controller
                 ];
             }
         }
+        $canViewMachineStatus = TenantPermissions::userCan('Machine', 'read');
+        $machineStatusByArea = collect();
+        if ($canViewMachineStatus) {
+            $machineStatusByArea = Machine::query()
+                ->with('area:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'area_id', 'network_status'])
+                ->groupBy(static fn (Machine $machine): string => $machine->area?->name ?: 'Unassigned area')
+                ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)
+                ->map(static function (Collection $machines, string $areaName): array {
+                    $machineRows = $machines->map(static function (Machine $machine): array {
+                        $status = trim((string) $machine->network_status) ?: 'unknown';
+
+                        return [
+                            'name' => $machine->name,
+                            'status' => ucfirst($status),
+                            'status_key' => strtolower($status),
+                        ];
+                    })->values();
+
+                    return [
+                        'area' => $areaName,
+                        'machines' => $machineRows,
+                        'total' => $machineRows->count(),
+                        'online' => $machineRows->where('status_key', 'online')->count(),
+                        'offline' => $machineRows->where('status_key', 'offline')->count(),
+                    ];
+                })
+                ->values();
+        }
         $userCount = User::query()->count();
         $attendanceCount = Attendance::year((int) now()->year)
             ->whereDate('date', today())
@@ -920,6 +950,8 @@ class DashboardController extends Controller
             'requestDashboardSummary' => $requestDashboardSummary,
             'applicationModules' => $applicationModules,
             'structureSections' => $structureSections,
+            'canViewMachineStatus' => $canViewMachineStatus,
+            'machineStatusByArea' => $machineStatusByArea,
             'userCount' => $userCount,
             'attendanceCount' => $attendanceCount,
             'recentUsers' => User::query()->latest('id')->limit(5)->get(),

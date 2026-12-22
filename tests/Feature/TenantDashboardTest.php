@@ -83,9 +83,21 @@ class TenantDashboardTest extends TestCase
             Schema::create($tableName, function (Blueprint $table) {
                 $table->id();
                 $table->string('name')->nullable();
+                if ($table->getTable() === 'machines') {
+                    $table->unsignedBigInteger('area_id')->nullable();
+                    $table->string('network_status')->nullable();
+                }
                 $table->softDeletes();
             });
         }
+
+        Schema::create('general_configurations', function (Blueprint $table): void {
+            $table->id();
+            $table->string('key')->unique();
+            $table->string('value')->nullable();
+            $table->softDeletes();
+            $table->timestamps();
+        });
 
         Schema::create('announcements', function (Blueprint $table): void {
             $table->id();
@@ -293,6 +305,11 @@ class TenantDashboardTest extends TestCase
         ]);
         DB::table('user_area')->insert([
             ['user_id' => 2, 'area_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('machines')->insert([
+            ['id' => 1, 'name' => 'Main Gate', 'area_id' => 1, 'network_status' => 'offline'],
+            ['id' => 2, 'name' => 'Office Gate', 'area_id' => 1, 'network_status' => 'offline'],
+            ['id' => 3, 'name' => 'Unassigned Device', 'area_id' => null, 'network_status' => 'online'],
         ]);
 
         $statusMasterIds = [];
@@ -554,6 +571,15 @@ class TenantDashboardTest extends TestCase
         $response = app(DashboardController::class)->index();
 
         $this->assertSame('index', $response->name());
+        $machineStatusByArea = $response->getData()['machineStatusByArea'];
+        $this->assertCount(2, $machineStatusByArea);
+        $this->assertSame('Areas', $machineStatusByArea[0]['area']);
+        $this->assertSame(2, $machineStatusByArea[0]['total']);
+        $this->assertSame(0, $machineStatusByArea[0]['online']);
+        $this->assertSame(2, $machineStatusByArea[0]['offline']);
+        $this->assertSame('Offline', $machineStatusByArea[0]['machines'][0]['status']);
+        $this->assertSame('Unassigned area', $machineStatusByArea[1]['area']);
+        $this->assertSame(1, $machineStatusByArea[1]['online']);
         $this->assertTrue($response->getData()['canViewAnnouncements']);
         $announcementEntries = $response->getData()['dashboardAnnouncementGroups']->get('HR');
         $this->assertCount(1, $announcementEntries);
