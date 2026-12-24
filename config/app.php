@@ -15,6 +15,12 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    'central_admin' => [
+        'name' => env('CENTRAL_ADMIN_NAME', 'Prit Admin'),
+        'email' => env('CENTRAL_ADMIN_EMAIL', 'prit89039@gmail.com'),
+        'password' => env('CENTRAL_ADMIN_PASSWORD'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

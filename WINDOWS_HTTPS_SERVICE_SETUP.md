@@ -154,7 +154,19 @@ modify karna zaroori nahi hai.
    C:\Apps\EasyTimeOnlineSaas
    ```
 
-2. Project root mein `.env` file ensure karein. Production mein in values ko
+2. Initial interactive setup ke liye project ke `Scripts\manage_services.bat`
+   ko run karein aur administrator approval dein. Wizard fresh installation ya
+   reinstallation poochta hai; fresh setup mein app IP/port, domains, central
+   administrator aur SQLite/SQL Server values leta hai. Port unavailable ho to
+   doosra port maangta hai, SQL Server database ko maujooda data delete kiye
+   bina create/check karta hai, phir central migrations aur seed chalata hai.
+   Reinstallation existing `.env` ko badle bina migrations aur seed chalata
+   hai. Wizard `.env` configure karta hai; Caddy/PHP/Windows services alag se
+   configure karne hote hain. Wizard `APP_URL` ko `http://IP:port` set karta
+   hai; production HTTPS hostname/certificate taiyar hone ke baad `APP_URL` ko
+   us public HTTPS URL par update karein.
+
+3. Project root mein `.env` file ensure karein. Production mein in values ko
    apne real hostname aur database ke saath set karein. Neeche ke example
    database names/user/password aur hostnames ko apne actual values se replace
    karein:
@@ -188,7 +200,7 @@ modify karna zaroori nahi hai.
    existing tenancy setup ke mutabiq configure karein. `REVERB_ALLOWED_ORIGINS`
    mein scheme ya port nahi, sirf allowed hostnames comma-separated dein.
 
-3. Existing installation ka `APP_KEY`, Reverb app ID/key/secret, database
+4. Existing installation ka `APP_KEY`, Reverb app ID/key/secret, database
    credentials aur mail credentials preserve karein. Unhein example values se
    replace na karein. Nayi installation mein hi, jab `.env` mein `APP_KEY`
    blank ho, key generate karein:
@@ -197,7 +209,7 @@ modify karna zaroori nahi hai.
    php artisan key:generate
    ```
 
-4. `.env` ko source control mein commit na karein. Database password, app key,
+5. `.env` ko source control mein commit na karein. Database password, app key,
    Reverb secret, aur mail credentials ko restricted rakhein.
 
 ## 7. Composer, frontend aur database prepare karein
