@@ -17,6 +17,9 @@ file installs and starts the Laravel service. The service binds to `0.0.0.0`
 on the selected port; clients must use the detected/reachable server IP, not
 `0.0.0.0`. Rerunning the batch file updates an existing NSSM-managed
 `EasyTimeLaravel` registration in place; it does not uninstall and recreate it.
+Choose **Uninstall Laravel service** from the wizard to remove that service and
+its matching firewall rule while keeping application files and the database.
+Choose **Exit** to close the wizard without making changes.
 
 Ensure `.env` contains the HTTP `APP_URL` produced by the wizard, for example:
 
@@ -81,15 +84,19 @@ storage\logs\windows-service\EasyTimeLaravel.out.log
 storage\logs\windows-service\EasyTimeLaravel.err.log
 ```
 
-The PHP built-in server writes request lines to the stdout log. On every
-service start, the two current files are replaced and old service output and
-timestamped archives are removed. NSSM rotation is disabled, so only the latest
-stdout and stderr files remain. Laravel application logs in `storage\logs`
-outside `windows-service` are not deleted.
+The PHP built-in server writes request lines to the stdout log. A daily
+scheduled task requests NSSM to rotate service output; NSSM creates timestamped
+archives when it next receives output. The task removes timestamped archives
+from previous dates. Laravel application logs use `laravel-YYYY-MM-DD.log`
+files and keep only the current day's file (`LOG_DAILY_DAYS=1`), deleting older
+dated files when logging starts on a new day. Rerun
+`Scripts\manage_services.bat` to install or update the daily service-log task.
+The task is removed when uninstalling the Windows service.
 
 ## 4. Remove the service
 
-From an elevated PowerShell, using the same NSSM executable:
+Choose **Uninstall Laravel service** in `Scripts\manage_services.bat`. You can
+also remove it manually from an elevated PowerShell, using the same NSSM executable:
 
 ```powershell
 $nssm = 'C:\Tools\nssm\win64\nssm.exe'

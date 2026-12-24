@@ -65,18 +65,41 @@ function Ensure-ApplicationFirewallRule {
     Write-Host "Created Windows Firewall rule for TCP port $Port on all network profiles."
 }
 
-function Remove-PreviousServiceLogs {
+function Remove-ExpiredServiceLogs {
     param([string[]] $Directories)
 
+    $today = (Get-Date).Date
+    $archivePattern = '^' + [regex]::Escape($ServiceName) + '\.(out|err)-\d{8}T\d{6}\.\d{3}\.log$'
     foreach ($directory in $Directories) {
         if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
             continue
         }
 
         Get-ChildItem -LiteralPath $directory -File |
-            Where-Object { $_.Name -match ('^' + [regex]::Escape($ServiceName) + '\.(out|err)(-.*)?\.log$') } |
+            Where-Object { $_.Name -match $archivePattern -and $_.LastWriteTime.Date -lt $today } |
             Remove-Item -Force
     }
+}
+
+function Register-DailyServiceLogTask {
+    param([string] $ProjectRoot)
+
+    $taskName = 'EasyTimeLaravel-DailyLogRotation'
+    $scriptPath = Join-Path $PSScriptRoot 'rotate-service-logs.ps1'
+    $powershellPath = Join-Path $PSHOME 'powershell.exe'
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -ProjectRoot "{1}"' -f $scriptPath, $ProjectRoot
+    $action = New-ScheduledTaskAction -Execute $powershellPath -Argument $arguments
+    $trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddDays(1).AddMinutes(5))
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+
+    Register-ScheduledTask `
+        -TaskName $taskName `
+        -Action $action `
+        -Trigger $trigger `
+        -Principal $principal `
+        -Description 'Rotate and remove expired EasyTime Laravel service logs daily.' `
+        -Force | Out-Null
+    Write-Host "Registered daily Windows service log maintenance task '$taskName'."
 }
 
 function Wait-ForTcpListener {
@@ -242,8 +265,9 @@ try {
     Set-NssmValue 'AppStderr' @(Join-Path $logRoot "$ServiceName.err.log")
     Set-NssmValue 'AppStdoutCreationDisposition' @('2')
     Set-NssmValue 'AppStderrCreationDisposition' @('2')
-    Set-NssmValue 'AppRotateFiles' @('0')
-    Set-NssmValue 'AppRotateOnline' @('0')
+    Set-NssmValue 'AppRotateFiles' @('1')
+    Set-NssmValue 'AppRotateOnline' @('1')
+    Set-NssmValue 'AppRotateSeconds' @('0')
     Set-NssmValue 'AppRestartDelay' @('5000')
     Set-NssmValue 'AppExit' @('Default', 'Exit')
     Invoke-Nssm @('reset', $ServiceName, 'AppNoConsole')
@@ -260,7 +284,8 @@ try {
     }
 
     Ensure-ApplicationFirewallRule $appPort
-    Remove-PreviousServiceLogs @($applicationLogRoot, $logRoot)
+    Remove-ExpiredServiceLogs @($logRoot)
+    Register-DailyServiceLogTask $ProjectRoot
 
     $startError = $null
     try {

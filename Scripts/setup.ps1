@@ -259,20 +259,42 @@ function Invoke-Artisan {
 try {
     $templatePath = Join-Path $ProjectRoot '.env.example'
     $environmentPath = Join-Path $ProjectRoot '.env'
+
+    $mode = ''
+    while ($mode -notin @('1', '2', '3', '4')) {
+        Write-Host ''
+        Write-Host 'Choose installation type:'
+        Write-Host '  1. Fresh installation'
+        Write-Host '  2. Reinstallation (keep existing .env and database)'
+        Write-Host '  3. Uninstall Laravel service (keep application and database)'
+        Write-Host '  4. Exit'
+        $mode = Read-Host 'Enter 1, 2, 3, or 4'
+    }
+
+    if ($mode -eq '4') {
+        exit 21
+    }
+
+    if ($mode -eq '3') {
+        $confirmation = Read-Host 'Remove the Laravel service and its firewall rule? Application files and database will be kept. [y/N]'
+        if ($confirmation -notmatch '^(y|yes)$') {
+            Write-Host 'Uninstall cancelled.'
+            exit 21
+        }
+
+        & (Join-Path $ProjectRoot 'windows\uninstall-services.ps1') -ProjectRoot $ProjectRoot
+        if (-not $?) {
+            throw 'Service uninstall failed.'
+        }
+
+        exit 20
+    }
+
     if (-not (Test-Path -LiteralPath $templatePath)) {
         throw 'Could not find .env.example in the project root.'
     }
 
     $script:PhpPath = Get-Command php -ErrorAction Stop
-    $mode = ''
-    while ($mode -notin @('1', '2')) {
-        Write-Host ''
-        Write-Host 'Choose installation type:'
-        Write-Host '  1. Fresh installation'
-        Write-Host '  2. Reinstallation (keep existing .env and database)'
-        $mode = Read-Host 'Enter 1 or 2'
-    }
-
     if ($mode -eq '1') {
         $appUrlIp = Get-AutoServerIp
         Write-Host 'Application service bind address: 0.0.0.0 (all IPv4 interfaces).'

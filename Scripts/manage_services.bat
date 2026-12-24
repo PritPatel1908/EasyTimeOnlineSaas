@@ -10,6 +10,8 @@ if %errorlevel% neq 0 (
 )
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1" -ProjectRoot "%~dp0.."
+if errorlevel 21 goto user_exit
+if errorlevel 20 goto uninstallation_completed
 if errorlevel 1 goto installation_failed
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\windows\install-services.ps1" -ProjectRoot "%~dp0.."
@@ -17,6 +19,18 @@ if errorlevel 1 goto installation_failed
 
 echo.
 echo Laravel service installation completed successfully.
+set "INSTALL_EXIT_CODE=0"
+goto finish
+
+:uninstallation_completed
+echo.
+echo Laravel service uninstall completed. Application files and database were kept.
+set "INSTALL_EXIT_CODE=0"
+goto finish
+
+:user_exit
+echo.
+echo Setup exited.
 set "INSTALL_EXIT_CODE=0"
 goto finish
 
