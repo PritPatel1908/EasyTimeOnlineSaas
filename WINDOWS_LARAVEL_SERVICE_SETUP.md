@@ -1,0 +1,102 @@
+# Windows Laravel serve service
+
+This setup registers one Windows service, `EasyTimeLaravel`, that runs
+PHP's built-in server with Laravel's router on all IPv4 interfaces. It does not
+install Caddy, FastCGI, queue workers, Reverb, or the scheduler.
+
+> PHP's built-in server is not a hardened production
+> web server. Use it on a trusted network; do not expose it directly to the
+> public internet for production workloads.
+
+## 1. Configure the application
+
+Run `Scripts\manage_services.bat` and approve the administrator prompt. The
+wizard does not ask for a server IP. It detects an active IPv4 address for
+`APP_URL` and asks for the application port. After setup succeeds, the batch
+file installs and starts the Laravel service. The service binds to `0.0.0.0`
+on the selected port; clients must use the detected/reachable server IP, not
+`0.0.0.0`. Rerunning the batch file updates an existing NSSM-managed
+`EasyTimeLaravel` registration in place; it does not uninstall and recreate it.
+
+Ensure `.env` contains the HTTP `APP_URL` produced by the wizard, for example:
+
+```env
+APP_URL=http://192.168.1.52:4015
+```
+
+## 2. Service requirements
+
+PHP CLI must be available on `PATH`. The installer first uses the repository's
+`windows\Tools\nssm\win64\nssm.exe`, then checks `windows\Tools\nssm\win32`,
+common system paths, and `PATH`. If it cannot find NSSM, it asks for the full
+path to `nssm.exe`.
+
+The installer reads the port from `.env`'s `APP_URL`, checks that the port is
+free, installs or updates `EasyTimeLaravel`, and creates an inbound
+Windows Firewall rule for that TCP port on all network profiles. The command
+window stays open at the end so setup or service-install errors remain visible.
+It allows up to 90 seconds for Laravel to open the listener. Automatic startup
+and process-restart behavior are enabled only after the listener check passes,
+so a failed installation will not leave a broken service restarting in a loop.
+The service runs as the built-in `NetworkService` account instead of
+`LocalSystem`.
+
+The service runs PHP's built-in server directly with Laravel's router script,
+instead of having `artisan serve` spawn a second PHP process:
+
+```text
+php -S 0.0.0.0:<APP_URL port> ..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php
+```
+
+The installer uses the project's root `server.php` when present; otherwise it
+uses Laravel's built-in router. It passes the router path relative to `public`
+to avoid Windows command-line quoting issues when the project path contains
+spaces. Output and errors are captured in the NSSM log files below. Restart the
+service after changing `.env`:
+
+```powershell
+Restart-Service EasyTimeLaravel
+```
+
+## 3. Verify access
+
+Check the service and listener:
+
+```powershell
+Get-Service EasyTimeLaravel
+Get-NetTCPConnection -LocalPort 4015 -State Listen
+Invoke-WebRequest 'http://127.0.0.1:4015/up'
+```
+
+Replace `4015` with the port in `.env`. From another device, open
+`http://<server-ip>:<port>`; for example, `http://192.168.1.52:4015`.
+Access from another network also requires routing and any upstream firewall
+to allow the port. This service is HTTP-only; the PHP built-in server does not
+provide HTTPS.
+
+NSSM service output is kept separate from Laravel application logs:
+
+```text
+storage\logs\windows-service\EasyTimeLaravel.out.log
+storage\logs\windows-service\EasyTimeLaravel.err.log
+```
+
+The PHP built-in server writes request lines to the stdout log. On every
+service start, the two current files are replaced and old service output and
+timestamped archives are removed. NSSM rotation is disabled, so only the latest
+stdout and stderr files remain. Laravel application logs in `storage\logs`
+outside `windows-service` are not deleted.
+
+## 4. Remove the service
+
+From an elevated PowerShell, using the same NSSM executable:
+
+```powershell
+$nssm = 'C:\Tools\nssm\win64\nssm.exe'
+& $nssm stop EasyTimeLaravel
+& $nssm remove EasyTimeLaravel confirm
+Remove-NetFirewallRule -DisplayName 'EasyTime Laravel 4015'
+```
+
+Replace `4015` with the port from `.env`. Removing the service does not delete
+the application files or database.

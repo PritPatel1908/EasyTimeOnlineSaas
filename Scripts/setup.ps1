@@ -84,18 +84,41 @@ function Read-DatabasePort {
     }
 }
 
-function Read-ServerIp {
-    while ($true) {
-        $value = Read-RequiredValue 'Application server IP'
-        $address = $null
-        if ([System.Net.IPAddress]::TryParse($value, [ref]$address) -and
-            -not $address.Equals([System.Net.IPAddress]::Any) -and
-            -not $address.Equals([System.Net.IPAddress]::IPv6Any)) {
-            return $address
-        }
+function Get-AutoServerIp {
+    $interfaces = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()
+    foreach ($preferDefaultRoute in @($true, $false)) {
+        foreach ($networkInterface in $interfaces) {
+            if ($networkInterface.OperationalStatus -ne [System.Net.NetworkInformation.OperationalStatus]::Up -or
+                $networkInterface.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Loopback) {
+                continue
+            }
 
-        Write-Host 'Enter a usable IPv4 or IPv6 address (not 0.0.0.0 or ::).' -ForegroundColor Yellow
+            $properties = $networkInterface.GetIPProperties()
+            $hasIPv4Gateway = $false
+            foreach ($gateway in $properties.GatewayAddresses) {
+                if ($gateway.Address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
+                    -not $gateway.Address.Equals([System.Net.IPAddress]::Any)) {
+                    $hasIPv4Gateway = $true
+                    break
+                }
+            }
+
+            if ($preferDefaultRoute -and -not $hasIPv4Gateway) {
+                continue
+            }
+
+            foreach ($unicastAddress in $properties.UnicastAddresses) {
+                $address = $unicastAddress.Address
+                if ($address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
+                    -not [System.Net.IPAddress]::IsLoopback($address) -and
+                    -not $address.ToString().StartsWith('169.254.')) {
+                    return $address
+                }
+            }
+        }
     }
+
+    throw 'Could not detect an active IPv4 address. Connect an active network interface and rerun setup.'
 }
 
 function ConvertTo-DotEnvValue {
@@ -251,13 +274,11 @@ try {
     }
 
     if ($mode -eq '1') {
-        $serverIp = Read-ServerIp
+        $appUrlIp = Get-AutoServerIp
+        Write-Host 'Application service bind address: 0.0.0.0 (all IPv4 interfaces).'
+        Write-Host "Using detected IP for APP_URL: $appUrlIp"
         $serverPort = Read-Port 'Application server port (must be free)'
-        $ipForUrl = if ($serverIp.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6) {
-            "[$($serverIp.ToString())]"
-        } else {
-            $serverIp.ToString()
-        }
+        $ipForUrl = $appUrlIp.ToString()
 
         $centralDomain = Read-DomainValue 'CENTRAL_DOMAIN_LOCAL' 'admin.saas.test'
         $tenantLocalDomain = Read-DomainValue 'TENANT_BASE_DOMAIN_LOCAL' 'saas.test'
@@ -287,7 +308,7 @@ try {
             throw 'Enter a valid email address for the central administrator.'
         }
         $values['CENTRAL_ADMIN_EMAIL'] = ConvertTo-DotEnvValue $adminEmail
-        $values['CENTRAL_ADMIN_PASSWORD'] = ConvertTo-DotEnvValue (Read-ConfirmedPassword 'Central administrator password' 12)
+        $values['CENTRAL_ADMIN_PASSWORD'] = ConvertTo-DotEnvValue (Read-ConfirmedPassword 'Central administrator password')
 
         if ($databaseChoice -eq '1') {
             $hostName = Read-RequiredValue 'DB_HOST'

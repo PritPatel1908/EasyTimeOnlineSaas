@@ -1,0 +1,15 @@
+{
+	auto_https off
+}
+
+:4015 {
+	root * "{$APP_ROOT}/public"
+
+	@reverb path /app/*
+	reverse_proxy @reverb 127.0.0.1:8080
+
+	php_fastcgi 127.0.0.1:9000
+	file_server
+
+	tls "{$TLS_CERT_FILE}" "{$TLS_KEY_FILE}"
+}

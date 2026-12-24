@@ -5,9 +5,26 @@ setlocal
 net session >nul 2>&1
 if %errorlevel% neq 0 (
     powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-        "Start-Process -FilePath '%~f0' -Verb RunAs -WorkingDirectory '%~dp0..'"
+        "Start-Process -FilePath '%~f0' -Verb RunAs -WorkingDirectory '%~dp0..' -Wait"
     exit /b
 )
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1" -ProjectRoot "%~dp0.."
-exit /b %errorlevel%
+if errorlevel 1 goto installation_failed
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\windows\install-services.ps1" -ProjectRoot "%~dp0.."
+if errorlevel 1 goto installation_failed
+
+echo.
+echo Laravel service installation completed successfully.
+set "INSTALL_EXIT_CODE=0"
+goto finish
+
+:installation_failed
+set "INSTALL_EXIT_CODE=%errorlevel%"
+echo.
+echo Setup or Laravel service installation failed. Review the error above.
+
+:finish
+pause
+exit /b %INSTALL_EXIT_CODE%

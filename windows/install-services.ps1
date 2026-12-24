@@ -1,0 +1,285 @@
+param(
+    [string] $PhpPath,
+    [string] $NssmPath,
+    [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+)
+
+$ErrorActionPreference = 'Stop'
+$ServiceName = 'EasyTimeLaravel'
+
+function Invoke-Nssm {
+    param([string[]] $Arguments)
+
+    & $script:NssmPath @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "NSSM command failed: $($Arguments -join ' ') (exit code $LASTEXITCODE)."
+    }
+}
+
+function Set-NssmValue {
+    param(
+        [string] $Name,
+        [string[]] $Values
+    )
+
+    $arguments = @('set', $ServiceName, $Name) + $Values
+    Invoke-Nssm $arguments
+}
+
+function Ensure-ApplicationFirewallRule {
+    param([int] $Port)
+
+    $displayName = "EasyTime Laravel $Port"
+    $rules = @(Get-NetFirewallRule -DisplayName $displayName -ErrorAction SilentlyContinue)
+    if ($rules.Count -gt 1) {
+        throw "Multiple Windows Firewall rules use the display name '$displayName'. Resolve them before installing the service."
+    }
+
+    if ($rules.Count -eq 1) {
+        $rule = $rules[0]
+        $portFilter = $rule | Get-NetFirewallPortFilter
+        $addressFilter = $rule | Get-NetFirewallAddressFilter
+        $isUsableRule = $rule.Enabled -eq $true -and
+            $rule.Action -eq 'Allow' -and
+            $rule.Direction -eq 'Inbound' -and
+            @($rule.Profile) -contains 'Any' -and
+            @($portFilter.Protocol) -contains 'TCP' -and
+            @($portFilter.LocalPort) -contains "$Port" -and
+            @($addressFilter.LocalAddress) -contains 'Any' -and
+            @($addressFilter.RemoteAddress) -contains 'Any'
+        if (-not $isUsableRule) {
+            throw "Firewall rule '$displayName' exists but does not allow this port on all network profiles and addresses. Review it manually."
+        }
+
+        Write-Host "Using existing Windows Firewall rule: $displayName"
+        return
+    }
+
+    [void](New-NetFirewallRule `
+        -DisplayName $displayName `
+        -Direction Inbound `
+        -Protocol TCP `
+        -LocalPort $Port `
+        -Profile Any `
+        -Action Allow)
+    Write-Host "Created Windows Firewall rule for TCP port $Port on all network profiles."
+}
+
+function Remove-PreviousServiceLogs {
+    param([string[]] $Directories)
+
+    foreach ($directory in $Directories) {
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            continue
+        }
+
+        Get-ChildItem -LiteralPath $directory -File |
+            Where-Object { $_.Name -match ('^' + [regex]::Escape($ServiceName) + '\.(out|err)(-.*)?\.log$') } |
+            Remove-Item -Force
+    }
+}
+
+function Wait-ForTcpListener {
+    param(
+        [int] $Port,
+        [int] $TimeoutSeconds = 90
+    )
+
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $service = Get-Service -Name $ServiceName -ErrorAction Stop
+        if ($service.Status -eq 'Stopped') {
+            return $false
+        }
+
+        $client = $null
+        try {
+            $client = [System.Net.Sockets.TcpClient]::new()
+            $client.Connect([System.Net.IPAddress]::Loopback, $Port)
+            if ($client.Connected) {
+                return $true
+            }
+        } catch [System.Net.Sockets.SocketException] {
+            Start-Sleep -Milliseconds 500
+        } finally {
+            if ($null -ne $client) {
+                $client.Dispose()
+            }
+        }
+    }
+
+    return $false
+}
+
+try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Run this installer from an elevated PowerShell session.'
+    }
+
+    $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+    if ([string]::IsNullOrWhiteSpace($PhpPath)) {
+        $PhpPath = (Get-Command php -ErrorAction Stop).Source
+    }
+
+    if ([string]::IsNullOrWhiteSpace($NssmPath)) {
+        foreach ($candidate in @(
+            (Join-Path $ProjectRoot 'windows\Tools\nssm\win64\nssm.exe'),
+            (Join-Path $ProjectRoot 'windows\Tools\nssm\win32\nssm.exe'),
+            'C:\Tools\nssm\win64\nssm.exe',
+            'C:\Tools\nssm\nssm.exe'
+        )) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $NssmPath = $candidate
+                break
+            }
+        }
+
+        if ([string]::IsNullOrWhiteSpace($NssmPath)) {
+            $nssmCommand = Get-Command nssm.exe -ErrorAction SilentlyContinue
+            if ($null -ne $nssmCommand) {
+                $NssmPath = $nssmCommand.Source
+            }
+        }
+
+        if ([string]::IsNullOrWhiteSpace($NssmPath)) {
+            $NssmPath = (Read-Host 'Enter the full path to nssm.exe').Trim().Trim('"')
+        }
+    }
+
+    $PhpPath = (Resolve-Path -LiteralPath $PhpPath).Path
+    $NssmPath = (Resolve-Path -LiteralPath $NssmPath).Path
+    $script:NssmPath = $NssmPath
+
+    $artisanPath = Join-Path $ProjectRoot 'artisan'
+    $environmentPath = Join-Path $ProjectRoot '.env'
+    foreach ($requiredPath in @($artisanPath, $environmentPath)) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "Required project file not found: $requiredPath"
+        }
+    }
+
+    $appUrlEntries = @(Get-Content -LiteralPath $environmentPath |
+        Where-Object { $_ -match '^\s*APP_URL\s*=' })
+    if ($appUrlEntries.Count -ne 1 -or
+        $appUrlEntries[0] -notmatch '^\s*APP_URL\s*=\s*["'']?([^"''\s#]+)') {
+        throw '.env must contain exactly one valid APP_URL value.'
+    }
+
+    $appUri = $null
+    if (-not [System.Uri]::TryCreate($Matches[1], [System.UriKind]::Absolute, [ref]$appUri) -or
+        $appUri.Scheme -ne 'http') {
+        throw '.env APP_URL must be an absolute HTTP URL; the PHP built-in server does not provide HTTPS.'
+    }
+    $appPort = $appUri.Port
+    if ($appPort -lt 1 -or $appPort -gt 65535) {
+        throw '.env APP_URL must use a valid application server port.'
+    }
+
+    $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($null -ne $existingService) {
+        $serviceRegistration = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
+        if ($null -eq $serviceRegistration -or
+            $serviceRegistration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service '$ServiceName' is not registered with NSSM. Inspect it manually instead of replacing it."
+        }
+
+        if ($existingService.Status -ne 'Stopped') {
+            Stop-Service -Name $ServiceName -Force
+            $existingService = Get-Service -Name $ServiceName
+            $existingService.WaitForStatus(
+                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                [TimeSpan]::FromSeconds(15)
+            )
+        }
+
+        Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
+        Write-Host "Keeping the existing '$ServiceName' service registration and updating it in place."
+    }
+
+    $listener = $null
+    try {
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $appPort)
+        $listener.Start()
+    } catch [System.Net.Sockets.SocketException] {
+        throw "Port $appPort is already in use. Update APP_URL or stop the other listener before installing the service."
+    } finally {
+        if ($null -ne $listener) {
+            $listener.Stop()
+        }
+    }
+
+    $applicationLogRoot = Join-Path $ProjectRoot 'storage\logs'
+    $logRoot = Join-Path $applicationLogRoot 'windows-service'
+    [void](New-Item -ItemType Directory -Path $logRoot -Force)
+
+    $publicDirectory = Join-Path $ProjectRoot 'public'
+    $projectRouter = Join-Path $ProjectRoot 'server.php'
+    if (Test-Path -LiteralPath $projectRouter -PathType Leaf) {
+        $serverRouter = $projectRouter
+        $serverRouterArgument = '..\server.php'
+    } else {
+        $serverRouter = Join-Path $ProjectRoot 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
+        $serverRouterArgument = '..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
+    }
+    if (-not (Test-Path -LiteralPath $publicDirectory -PathType Container) -or
+        -not (Test-Path -LiteralPath $serverRouter -PathType Leaf)) {
+        throw 'Laravel public directory or built-in server router was not found.'
+    }
+
+    if ($null -eq $existingService) {
+        Invoke-Nssm @('install', $ServiceName, $PhpPath)
+        Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
+    }
+
+    $parameterString = "-S 0.0.0.0:$appPort $serverRouterArgument"
+    Set-NssmValue 'ObjectName' @('NetworkService')
+    Set-NssmValue 'Application' @($PhpPath)
+    Set-NssmValue 'AppParameters' @($parameterString)
+    Set-NssmValue 'AppDirectory' @($publicDirectory)
+    Set-NssmValue 'AppStdout' @(Join-Path $logRoot "$ServiceName.out.log")
+    Set-NssmValue 'AppStderr' @(Join-Path $logRoot "$ServiceName.err.log")
+    Set-NssmValue 'AppStdoutCreationDisposition' @('2')
+    Set-NssmValue 'AppStderrCreationDisposition' @('2')
+    Set-NssmValue 'AppRotateFiles' @('0')
+    Set-NssmValue 'AppRotateOnline' @('0')
+    Set-NssmValue 'AppRestartDelay' @('5000')
+    Set-NssmValue 'AppExit' @('Default', 'Exit')
+    Invoke-Nssm @('reset', $ServiceName, 'AppNoConsole')
+    $phpDirectory = Split-Path -Parent $PhpPath
+    $phpIniPath = Join-Path $phpDirectory 'php.ini'
+    if (Test-Path -LiteralPath $phpIniPath -PathType Leaf) {
+        $machinePath = [Environment]::ExpandEnvironmentVariables(
+            [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        )
+        Set-NssmValue 'AppEnvironmentExtra' @(
+            "PATH=$phpDirectory;$machinePath"
+            "PHPRC=$phpIniPath"
+        )
+    }
+
+    Ensure-ApplicationFirewallRule $appPort
+    Remove-PreviousServiceLogs @($applicationLogRoot, $logRoot)
+
+    $startError = $null
+    try {
+        Start-Service -Name $ServiceName
+    } catch {
+        $startError = $_.Exception.Message
+    }
+
+    if (-not (Wait-ForTcpListener $appPort)) {
+        Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+        throw "Service '$ServiceName' did not listen on port $appPort. Check storage\logs\windows-service\$ServiceName.out.log and storage\logs\windows-service\$ServiceName.err.log. Start-Service error: $startError"
+    }
+
+    Set-NssmValue 'AppExit' @('Default', 'Restart')
+    Set-NssmValue 'Start' @('SERVICE_AUTO_START')
+
+    Get-Service -Name $ServiceName
+    Write-Host "Laravel service listens on 0.0.0.0:$appPort. Use the server's reachable IP or hostname."
+} catch {
+    Write-Error $_
+    exit 1
+}
