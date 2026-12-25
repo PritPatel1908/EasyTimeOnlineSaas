@@ -21,7 +21,7 @@ goto finish
 
 :uninstallation_completed
 echo.
-echo Laravel service uninstall completed. Application files and database were kept.
+echo Laravel, queue, and HTTPS service uninstall completed. Application files and database were kept.
 set "INSTALL_EXIT_CODE=0"
 goto finish
 

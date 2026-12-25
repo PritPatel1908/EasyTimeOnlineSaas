@@ -82,10 +82,10 @@ host, then rebuild assets with `npm run build`. In production, run Reverb under
 a process manager and proxy secure WebSocket traffic (`wss://`) through the
 web server. Restrict allowed origins to the app's domains.
 
-## Windows Laravel service
+## Windows Laravel and queue services
 
-For a single Windows service running `php artisan serve` on all IPv4
-interfaces, follow the
+The Windows setup registers Laravel's web server and central/tenant queue
+workers as services. Follow the
 [Windows Laravel service guide](./WINDOWS_LARAVEL_SERVICE_SETUP.md).
 
 ## Queue

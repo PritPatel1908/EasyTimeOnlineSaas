@@ -19,10 +19,11 @@ function Invoke-Nssm {
 function Set-NssmValue {
     param(
         [string] $Name,
-        [string[]] $Values
+        [string[]] $Values,
+        [string] $TargetServiceName = $script:ServiceName
     )
 
-    $arguments = @('set', $ServiceName, $Name) + $Values
+    $arguments = @('set', $TargetServiceName, $Name) + $Values
     Invoke-Nssm $arguments
 }
 
@@ -66,10 +67,14 @@ function Ensure-ApplicationFirewallRule {
 }
 
 function Remove-ExpiredServiceLogs {
-    param([string[]] $Directories)
+    param(
+        [string[]] $Directories,
+        [string[]] $ServiceNames
+    )
 
     $today = (Get-Date).Date
-    $archivePattern = '^' + [regex]::Escape($ServiceName) + '\.(out|err)-\d{8}T\d{6}\.\d{3}\.log$'
+    $servicePattern = ($ServiceNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $archivePattern = '^(' + $servicePattern + ')\.(out|err)-\d{8}T\d{6}\.\d{3}\.log$'
     foreach ($directory in $Directories) {
         if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
             continue
@@ -97,9 +102,72 @@ function Register-DailyServiceLogTask {
         -Action $action `
         -Trigger $trigger `
         -Principal $principal `
-        -Description 'Rotate and remove expired EasyTime Laravel service logs daily.' `
+        -Description 'Rotate and remove expired EasyTime Laravel and queue service logs daily.' `
         -Force | Out-Null
     Write-Host "Registered daily Windows service log maintenance task '$taskName'."
+}
+
+function Install-QueueWorkerService {
+    param(
+        [string] $Name,
+        [string] $Parameters,
+        [string] $PhpPath,
+        [string] $ProjectRoot,
+        [string] $LogRoot,
+        [string] $PhpDirectory,
+        [string] $PhpIniPath
+    )
+
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -ne $service) {
+        $registration = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+        if ($null -eq $registration -or $registration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service '$Name' is not registered with NSSM. Inspect it manually instead of replacing it."
+        }
+
+        if ($service.Status -ne 'Stopped') {
+            Stop-Service -Name $Name -Force
+            $service = Get-Service -Name $Name
+            $service.WaitForStatus(
+                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                [TimeSpan]::FromSeconds(15)
+            )
+        }
+        Write-Host "Updating existing '$Name' queue worker service."
+    } else {
+        Invoke-Nssm @('install', $Name, $PhpPath)
+        Set-NssmValue 'Start' @('SERVICE_DEMAND_START') $Name
+    }
+
+    Set-NssmValue 'ObjectName' @('NetworkService') $Name
+    Set-NssmValue 'Application' @($PhpPath) $Name
+    Set-NssmValue 'AppParameters' @($Parameters) $Name
+    Set-NssmValue 'AppDirectory' @($ProjectRoot) $Name
+    Set-NssmValue 'AppStdout' @(Join-Path $LogRoot "$Name.out.log") $Name
+    Set-NssmValue 'AppStderr' @(Join-Path $LogRoot "$Name.err.log") $Name
+    Set-NssmValue 'AppStdoutCreationDisposition' @('2') $Name
+    Set-NssmValue 'AppStderrCreationDisposition' @('2') $Name
+    Set-NssmValue 'AppRotateFiles' @('1') $Name
+    Set-NssmValue 'AppRotateOnline' @('1') $Name
+    Set-NssmValue 'AppRotateSeconds' @('0') $Name
+    Set-NssmValue 'AppRestartDelay' @('5000') $Name
+    Set-NssmValue 'AppExit' @('Default', 'Restart') $Name
+    if (Test-Path -LiteralPath $PhpIniPath -PathType Leaf) {
+        $machinePath = [Environment]::ExpandEnvironmentVariables(
+            [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        )
+        Set-NssmValue 'AppEnvironmentExtra' @(
+            "PATH=$PhpDirectory;$machinePath"
+            "PHPRC=$PhpIniPath"
+        ) $Name
+    }
+    Set-NssmValue 'Start' @('SERVICE_AUTO_START') $Name
+    Start-Service -Name $Name
+    (Get-Service -Name $Name).WaitForStatus(
+        [System.ServiceProcess.ServiceControllerStatus]::Running,
+        [TimeSpan]::FromSeconds(15)
+    )
+    Get-Service -Name $Name
 }
 
 function Wait-ForTcpListener {
@@ -284,8 +352,6 @@ try {
     }
 
     Ensure-ApplicationFirewallRule $appPort
-    Remove-ExpiredServiceLogs @($logRoot)
-    Register-DailyServiceLogTask $ProjectRoot
 
     $startError = $null
     try {
@@ -304,6 +370,26 @@ try {
 
     Get-Service -Name $ServiceName
     Write-Host "Laravel service listens on 0.0.0.0:$appPort. Use the server's reachable IP or hostname."
+
+    Install-QueueWorkerService `
+        -Name 'EasyTimeCentralQueue' `
+        -Parameters 'artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600' `
+        -PhpPath $PhpPath `
+        -ProjectRoot $ProjectRoot `
+        -LogRoot $logRoot `
+        -PhpDirectory $phpDirectory `
+        -PhpIniPath $phpIniPath
+    Install-QueueWorkerService `
+        -Name 'EasyTimeTenantQueue' `
+        -Parameters 'artisan queue:work database_tenant --queue=tenant,notifications,import,export,activity-log,processing,low --sleep=3 --tries=3 --timeout=3600' `
+        -PhpPath $PhpPath `
+        -ProjectRoot $ProjectRoot `
+        -LogRoot $logRoot `
+        -PhpDirectory $phpDirectory `
+        -PhpIniPath $phpIniPath
+
+    Remove-ExpiredServiceLogs @($logRoot) @($ServiceName, 'EasyTimeCentralQueue', 'EasyTimeTenantQueue')
+    Register-DailyServiceLogTask $ProjectRoot
 } catch {
     Write-Error $_
     exit 1

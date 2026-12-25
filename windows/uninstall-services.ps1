@@ -99,6 +99,47 @@ try {
         Write-Host "Windows service '$ServiceName' is not installed."
     }
 
+    foreach ($queueServiceName in @('EasyTimeCentralQueue', 'EasyTimeTenantQueue')) {
+        $queueService = Get-Service -Name $queueServiceName -ErrorAction SilentlyContinue
+        if ($null -eq $queueService) {
+            Write-Host "Windows service '$queueServiceName' is not installed."
+            continue
+        }
+
+        $queueRegistration = Get-CimInstance Win32_Service -Filter "Name='$queueServiceName'"
+        if ($null -eq $queueRegistration -or $queueRegistration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service '$queueServiceName' is not registered with NSSM. Inspect it manually instead of removing it."
+        }
+        if ($queueRegistration.PathName -match '^"([^"]+)"') {
+            $queueNssmPath = $Matches[1]
+        } elseif ($queueRegistration.PathName -match '^(\S+)') {
+            $queueNssmPath = $Matches[1]
+        } else {
+            throw "Could not determine the NSSM executable for '$queueServiceName'."
+        }
+        if (-not (Test-Path -LiteralPath $queueNssmPath -PathType Leaf)) {
+            throw "NSSM executable not found: $queueNssmPath"
+        }
+
+        if ($queueService.Status -ne 'Stopped') {
+            Stop-Service -Name $queueServiceName -Force
+            $queueService = Get-Service -Name $queueServiceName
+            $queueService.WaitForStatus(
+                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                [TimeSpan]::FromSeconds(15)
+            )
+        }
+
+        & $queueNssmPath remove $queueServiceName confirm
+        if ($LASTEXITCODE -ne 0) {
+            throw "NSSM failed to remove service '$queueServiceName' (exit code $LASTEXITCODE)."
+        }
+        if ($null -ne (Get-Service -Name $queueServiceName -ErrorAction SilentlyContinue)) {
+            throw "Service '$queueServiceName' is still registered after the NSSM removal request."
+        }
+        Write-Host "Removed Windows service '$queueServiceName'."
+    }
+
     if ($null -ne $httpsService) {
         if ($httpsService.Status -ne 'Stopped') {
             Stop-Service -Name $httpsServiceName -Force
@@ -118,10 +159,12 @@ try {
         Write-Host "Removed Windows service '$httpsServiceName'."
     }
 
-    $dailyLogTask = Get-ScheduledTask -TaskName 'EasyTimeLaravel-DailyLogRotation' -ErrorAction SilentlyContinue
-    if ($null -ne $dailyLogTask) {
-        Unregister-ScheduledTask -TaskName 'EasyTimeLaravel-DailyLogRotation' -Confirm:$false
-        Write-Host 'Removed the daily Windows service log maintenance task.'
+    foreach ($taskName in @('EasyTimeLaravel-DailyLogRotation', 'EasyTimeServices-DailyLogRotation')) {
+        $dailyLogTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        if ($null -ne $dailyLogTask) {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+            Write-Host "Removed daily Windows service log maintenance task '$taskName'."
+        }
     }
 
     if ($null -ne $appPort) {
