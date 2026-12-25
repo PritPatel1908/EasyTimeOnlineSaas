@@ -13,6 +13,25 @@ try {
     }
 
     $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+    $httpsServiceName = 'EasyTimeCaddySSL'
+    $httpsService = Get-Service -Name $httpsServiceName -ErrorAction SilentlyContinue
+    if ($null -ne $httpsService) {
+        $httpsRegistration = Get-CimInstance Win32_Service -Filter "Name='$httpsServiceName'"
+        if ($null -eq $httpsRegistration -or $httpsRegistration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service '$httpsServiceName' is not registered with NSSM. Inspect it manually instead of removing it."
+        }
+        if ($httpsRegistration.PathName -match '^"([^"]+)"') {
+            $httpsNssmPath = $Matches[1]
+        } elseif ($httpsRegistration.PathName -match '^(\S+)') {
+            $httpsNssmPath = $Matches[1]
+        } else {
+            throw "Could not determine the NSSM executable for '$httpsServiceName'."
+        }
+        if (-not (Test-Path -LiteralPath $httpsNssmPath -PathType Leaf)) {
+            throw "NSSM executable not found: $httpsNssmPath"
+        }
+    }
+
     $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     $appPort = $null
 
@@ -80,6 +99,25 @@ try {
         Write-Host "Windows service '$ServiceName' is not installed."
     }
 
+    if ($null -ne $httpsService) {
+        if ($httpsService.Status -ne 'Stopped') {
+            Stop-Service -Name $httpsServiceName -Force
+            $httpsService = Get-Service -Name $httpsServiceName
+            $httpsService.WaitForStatus(
+                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                [TimeSpan]::FromSeconds(15)
+            )
+        }
+        & $httpsNssmPath remove $httpsServiceName confirm
+        if ($LASTEXITCODE -ne 0) {
+            throw "NSSM failed to remove service '$httpsServiceName' (exit code $LASTEXITCODE)."
+        }
+        if ($null -ne (Get-Service -Name $httpsServiceName -ErrorAction SilentlyContinue)) {
+            throw "Service '$httpsServiceName' is still registered after the NSSM removal request."
+        }
+        Write-Host "Removed Windows service '$httpsServiceName'."
+    }
+
     $dailyLogTask = Get-ScheduledTask -TaskName 'EasyTimeLaravel-DailyLogRotation' -ErrorAction SilentlyContinue
     if ($null -ne $dailyLogTask) {
         Unregister-ScheduledTask -TaskName 'EasyTimeLaravel-DailyLogRotation' -Confirm:$false
@@ -100,6 +138,28 @@ try {
         }
     } else {
         Write-Warning 'Could not determine the application port, so no firewall rule was removed.'
+    }
+
+    $httpsPort = 8443
+    $caddyConfigPath = Join-Path $ProjectRoot 'windows\Tools\Caddy\Caddyfile'
+    if (Test-Path -LiteralPath $caddyConfigPath -PathType Leaf) {
+        $caddyConfig = Get-Content -LiteralPath $caddyConfigPath -Raw
+        if ($caddyConfig -match '(?m)^# EasyTimeOnlineSaas managed SSL configuration\s*$' -and
+            $caddyConfig -match '(?m)^:(\d+)\s*\{') {
+            $configuredPort = [int]$Matches[1]
+            if ($configuredPort -ge 1 -and $configuredPort -le 65535 -and $configuredPort -notin @(80, 443)) {
+                $httpsPort = $configuredPort
+            }
+        }
+    }
+
+    $httpsFirewallRule = @(Get-NetFirewallRule -DisplayName "EasyTime HTTPS $httpsPort" -ErrorAction SilentlyContinue)
+    if ($httpsFirewallRule.Count -gt 1) {
+        throw "Multiple firewall rules use 'EasyTime HTTPS $httpsPort'. Service removal completed; inspect those rules manually."
+    }
+    if ($httpsFirewallRule.Count -eq 1) {
+        $httpsFirewallRule | Remove-NetFirewallRule
+        Write-Host "Removed Windows Firewall rule 'EasyTime HTTPS $httpsPort'."
     }
 
     Write-Host 'Application files and database were kept.'

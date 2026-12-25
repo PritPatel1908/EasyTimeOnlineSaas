@@ -261,22 +261,32 @@ try {
     $environmentPath = Join-Path $ProjectRoot '.env'
 
     $mode = ''
-    while ($mode -notin @('1', '2', '3', '4')) {
+    while ($mode -notin @('1', '2', '3', '4', '5')) {
         Write-Host ''
-        Write-Host 'Choose installation type:'
+        Write-Host 'Choose an action:'
         Write-Host '  1. Fresh installation'
         Write-Host '  2. Reinstallation (keep existing .env and database)'
         Write-Host '  3. Uninstall Laravel service (keep application and database)'
-        Write-Host '  4. Exit'
-        $mode = Read-Host 'Enter 1, 2, 3, or 4'
+        Write-Host '  4. Configure/update SSL certificate'
+        Write-Host '  5. Exit'
+        $mode = Read-Host 'Enter 1, 2, 3, 4, or 5'
     }
 
-    if ($mode -eq '4') {
+    if ($mode -eq '5') {
         exit 21
     }
 
+    if ($mode -eq '4') {
+        & (Join-Path $ProjectRoot 'windows\configure-ssl.ps1') -ProjectRoot $ProjectRoot -Interactive
+        if (-not $?) {
+            throw 'SSL configuration failed.'
+        }
+
+        exit 0
+    }
+
     if ($mode -eq '3') {
-        $confirmation = Read-Host 'Remove the Laravel service and its firewall rule? Application files and database will be kept. [y/N]'
+        $confirmation = Read-Host 'Remove the Laravel/HTTPS services and their firewall rules? Application files and database will be kept. [y/N]'
         if ($confirmation -notmatch '^(y|yes)$') {
             Write-Host 'Uninstall cancelled.'
             exit 21
@@ -397,6 +407,36 @@ try {
         $values['CENTRAL_ADMIN_PASSWORD'] = '""'
         Set-EnvironmentValues $environmentPath $values
         Invoke-Artisan @('config:clear')
+    }
+
+    & (Join-Path $ProjectRoot 'windows\install-services.ps1') -ProjectRoot $ProjectRoot
+    if (-not $?) {
+        throw 'Laravel service installation failed.'
+    }
+
+    $caddyConfigPath = Join-Path $ProjectRoot 'windows\Tools\Caddy\Caddyfile'
+    $hasManagedSslConfiguration = (Test-Path -LiteralPath $caddyConfigPath -PathType Leaf) -and
+        (Get-Content -LiteralPath $caddyConfigPath -Raw).Contains('# EasyTimeOnlineSaas managed SSL configuration')
+    $legacyCaddyConfigPath = Join-Path $ProjectRoot 'storage\ssl\Caddyfile'
+    $hasLegacySslConfiguration = $false
+    if (Test-Path -LiteralPath $legacyCaddyConfigPath -PathType Leaf) {
+        $legacyConfig = Get-Content -LiteralPath $legacyCaddyConfigPath -Raw
+        $hasLegacySslConfiguration = $legacyConfig -match '(?m)^\s*tls\s+"[^"]+"\s+"[^"]+"\s*$'
+    }
+    $hasExistingSslService = $null -ne (Get-Service -Name 'EasyTimeCaddySSL' -ErrorAction SilentlyContinue)
+    if ($hasManagedSslConfiguration -or $hasLegacySslConfiguration -or $hasExistingSslService) {
+        Write-Host 'Reusing saved SSL certificate paths and starting the Caddy HTTPS service.'
+        & (Join-Path $ProjectRoot 'windows\configure-ssl.ps1') -ProjectRoot $ProjectRoot -ReuseExisting
+        if (-not $?) {
+            throw 'Saved SSL configuration could not be restarted.'
+        }
+    } elseif ($mode -eq '1') {
+        Write-Host ''
+        Write-Host 'Optional HTTPS setup: provide an SSL certificate and its private key.'
+        & (Join-Path $ProjectRoot 'windows\configure-ssl.ps1') -ProjectRoot $ProjectRoot -Interactive
+        if (-not $?) {
+            throw 'SSL configuration failed.'
+        }
     }
 
     Write-Host ''

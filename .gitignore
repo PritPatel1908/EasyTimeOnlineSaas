@@ -21,6 +21,8 @@
 /public/storage
 /storage/*/app
 /storage/*.key
+/storage/caddy/
+/ssl/*.key
 /ssl/*-key.pem
 /storage/pail
 /vendor

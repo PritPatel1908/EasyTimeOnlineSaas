@@ -14,11 +14,8 @@ if errorlevel 21 goto user_exit
 if errorlevel 20 goto uninstallation_completed
 if errorlevel 1 goto installation_failed
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\windows\install-services.ps1" -ProjectRoot "%~dp0.."
-if errorlevel 1 goto installation_failed
-
 echo.
-echo Laravel service installation completed successfully.
+echo Setup completed successfully.
 set "INSTALL_EXIT_CODE=0"
 goto finish
 
@@ -37,7 +34,7 @@ goto finish
 :installation_failed
 set "INSTALL_EXIT_CODE=%errorlevel%"
 echo.
-echo Setup or Laravel service installation failed. Review the error above.
+echo Setup, service installation, or SSL configuration failed. Review the error above.
 
 :finish
 pause

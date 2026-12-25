@@ -1,15 +1,12 @@
+# EasyTimeOnlineSaas managed SSL configuration
 {
-	auto_https off
+    auto_https off
+    admin off
 }
 
-:4015 {
-	root * "{$APP_ROOT}/public"
-
-	@reverb path /app/*
-	reverse_proxy @reverb 127.0.0.1:8080
-
-	php_fastcgi 127.0.0.1:9000
-	file_server
-
-	tls "{$TLS_CERT_FILE}" "{$TLS_KEY_FILE}"
+:8443 {
+    tls "E:/Indian Infotech Work/Softwares/EasyTimeOnlineSaas/ssl/easytimeonline.crt" "E:/Indian Infotech Work/Softwares/EasyTimeOnlineSaas/ssl/easytimeonline.key"
+    @reverb path /app/*
+    reverse_proxy @reverb 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:4015
 }
