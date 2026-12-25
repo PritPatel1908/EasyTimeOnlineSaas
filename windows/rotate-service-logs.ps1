@@ -3,7 +3,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ServiceNames = @('EasyTimeLaravel', 'EasyTimeCentralQueue', 'EasyTimeTenantQueue')
+$ServiceNames = @(
+    'EasyTimeLaravel',
+    'EasyTimeCentralQueue',
+    'EasyTimeTenantQueue',
+    'EasyTimeScheduler',
+    'EasyTimeReverb'
+)
 
 try {
     $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path

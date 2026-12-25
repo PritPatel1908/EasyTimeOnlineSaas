@@ -1,10 +1,10 @@
-# Windows Laravel and queue services
+# Windows Laravel, queue, scheduler, and Reverb services
 
 This setup registers `EasyTimeLaravel`, which runs PHP's built-in server with
-Laravel's router on all IPv4 interfaces, plus separate central and tenant queue
-worker services. Optional HTTPS is provided by a separate Caddy service,
-`EasyTimeCaddySSL`, reverse-proxying requests to Laravel. It does not install
-FastCGI, Reverb, or the scheduler.
+Laravel's router on all IPv4 interfaces, separate central and tenant queue
+worker services, Laravel's scheduler, and the Reverb WebSocket server. Optional
+HTTPS is provided by a separate Caddy service, `EasyTimeCaddySSL`,
+reverse-proxying requests to Laravel.
 
 > PHP's built-in server is not a hardened production
 > web server. Use it on a trusted network; do not expose it directly to the
@@ -15,14 +15,14 @@ FastCGI, Reverb, or the scheduler.
 Run `Scripts\manage_services.bat` and approve the administrator prompt. The
 wizard does not ask for a server IP. It detects an active IPv4 address for
 `APP_URL` and asks for the application port. After setup succeeds, the batch
-file installs and starts the Laravel service and both queue worker services.
+file installs and starts the Laravel, queue, scheduler, and Reverb services.
 The web service binds to `0.0.0.0`
 on the selected port; clients must use the detected/reachable server IP, not
 `0.0.0.0`. Rerunning the batch file updates an existing NSSM-managed
 `EasyTimeLaravel` registration in place; it does not uninstall and recreate it.
-Choose **Uninstall Laravel, queue, and HTTPS services** from the wizard to remove
-the services and their matching firewall rules while keeping application files
-and the database.
+Choose **Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services** from
+the wizard to remove the services and their matching firewall rules while
+keeping application files and the database.
 During a fresh installation, the wizard offers optional SSL certificate and
 private-key file paths after the Laravel service starts. It supports a single
 PEM certificate or a full-chain PEM bundle such as `fullchain.pem`. For a
@@ -78,7 +78,17 @@ php artisan queue:work database_tenant --queue=tenant,notifications,import,expor
 These are installed as `EasyTimeCentralQueue` and `EasyTimeTenantQueue` and
 configured to start automatically and restart if the worker exits. Rerun
 `Scripts\manage_services.bat` and choose **Reinstallation** to update/restart
-the web and queue services after changing the application or `.env`.
+the web, queue, scheduler, and Reverb services after changing the application or
+`.env`.
+
+The scheduler runs `php artisan schedule:work` as the `EasyTimeScheduler`
+service. Reverb runs as `EasyTimeReverb` using `REVERB_SERVER_HOST` and
+`REVERB_SERVER_PORT` from `.env` (defaults: `0.0.0.0` and `8080`). The installer
+opens the Reverb TCP port in Windows Firewall and verifies that the server is
+listening. Set `VITE_REVERB_HOST`, `VITE_REVERB_PORT`, and `VITE_REVERB_SCHEME`
+to values reachable by clients before building frontend assets; these `VITE_*`
+values are embedded in the frontend build. Restrict `REVERB_ALLOWED_ORIGINS` to
+the application domains clients should be able to use.
 
 The service runs PHP's built-in server directly with Laravel's router script,
 instead of having `artisan serve` spawn a second PHP process:
@@ -94,13 +104,13 @@ spaces. Output and errors are captured in the NSSM log files below. Restart the
 relevant services after changing `.env`:
 
 ```powershell
-Restart-Service EasyTimeLaravel, EasyTimeCentralQueue, EasyTimeTenantQueue
+Restart-Service EasyTimeLaravel, EasyTimeCentralQueue, EasyTimeTenantQueue, EasyTimeScheduler, EasyTimeReverb
 ```
 
 Check queue worker service status with:
 
 ```powershell
-Get-Service EasyTimeCentralQueue, EasyTimeTenantQueue
+Get-Service EasyTimeCentralQueue, EasyTimeTenantQueue, EasyTimeScheduler, EasyTimeReverb
 ```
 
 ## 3. Verify access
@@ -126,7 +136,8 @@ must be valid for the hostname clients use, and its files must remain
 accessible to the Windows NetworkService account. Laravel trusts forwarded
 HTTPS headers only from Caddy on loopback, so generated secure URLs use HTTPS.
 The installer opens the selected TCP port in Windows Firewall. The Laravel
-HTTP port remains open as before.
+HTTP port remains open as before. Reverb's configured port is also opened for
+incoming WebSocket connections.
 
 The active Caddy configuration and HTTPS logs are stored in
 `windows\Tools\Caddy\Caddyfile` and
@@ -145,21 +156,26 @@ storage\logs\windows-service\EasyTimeCentralQueue.out.log
 storage\logs\windows-service\EasyTimeCentralQueue.err.log
 storage\logs\windows-service\EasyTimeTenantQueue.out.log
 storage\logs\windows-service\EasyTimeTenantQueue.err.log
+storage\logs\windows-service\EasyTimeScheduler.out.log
+storage\logs\windows-service\EasyTimeScheduler.err.log
+storage\logs\windows-service\EasyTimeReverb.out.log
+storage\logs\windows-service\EasyTimeReverb.err.log
 ```
 
 The PHP built-in server writes request lines to the stdout log. A daily
 scheduled task requests NSSM to rotate service output; NSSM creates timestamped
 archives when it next receives output. The task removes timestamped archives
-from previous dates. Laravel application logs use `laravel-YYYY-MM-DD.log`
+from previous dates. This includes Laravel, both queue workers, the scheduler,
+and Reverb. Laravel application logs use `laravel-YYYY-MM-DD.log`
 files and keep only the current day's file (`LOG_DAILY_DAYS=1`), deleting older
 dated files when logging starts on a new day. Rerun
 `Scripts\manage_services.bat` to install or update the daily service-log task,
-which rotates the Laravel and both queue worker services. The task is removed
-when uninstalling the services.
+which rotates the Laravel, queue, scheduler, and Reverb service logs. The task
+is removed when uninstalling the services.
 
 ## 4. Remove the service
 
-Choose **Uninstall Laravel, queue, and HTTPS services** in
+Choose **Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services** in
 `Scripts\manage_services.bat`. This also removes `EasyTimeCaddySSL` and the HTTPS
 firewall rule if SSL was configured. You can also remove the Laravel service
 manually from an elevated PowerShell,

@@ -28,12 +28,14 @@ function Set-NssmValue {
 }
 
 function Ensure-ApplicationFirewallRule {
-    param([int] $Port)
+    param(
+        [int] $Port,
+        [string] $DisplayName = "EasyTime Laravel $Port"
+    )
 
-    $displayName = "EasyTime Laravel $Port"
-    $rules = @(Get-NetFirewallRule -DisplayName $displayName -ErrorAction SilentlyContinue)
+    $rules = @(Get-NetFirewallRule -DisplayName $DisplayName -ErrorAction SilentlyContinue)
     if ($rules.Count -gt 1) {
-        throw "Multiple Windows Firewall rules use the display name '$displayName'. Resolve them before installing the service."
+        throw "Multiple Windows Firewall rules use the display name '$DisplayName'. Resolve them before installing the service."
     }
 
     if ($rules.Count -eq 1) {
@@ -49,21 +51,21 @@ function Ensure-ApplicationFirewallRule {
             @($addressFilter.LocalAddress) -contains 'Any' -and
             @($addressFilter.RemoteAddress) -contains 'Any'
         if (-not $isUsableRule) {
-            throw "Firewall rule '$displayName' exists but does not allow this port on all network profiles and addresses. Review it manually."
+            throw "Firewall rule '$DisplayName' exists but does not allow this port on all network profiles and addresses. Review it manually."
         }
 
-        Write-Host "Using existing Windows Firewall rule: $displayName"
+        Write-Host "Using existing Windows Firewall rule: $DisplayName"
         return
     }
 
     [void](New-NetFirewallRule `
-        -DisplayName $displayName `
+        -DisplayName $DisplayName `
         -Direction Inbound `
         -Protocol TCP `
         -LocalPort $Port `
         -Profile Any `
         -Action Allow)
-    Write-Host "Created Windows Firewall rule for TCP port $Port on all network profiles."
+    Write-Host "Created Windows Firewall rule '$DisplayName' for TCP port $Port on all network profiles."
 }
 
 function Remove-ExpiredServiceLogs {
@@ -102,12 +104,12 @@ function Register-DailyServiceLogTask {
         -Action $action `
         -Trigger $trigger `
         -Principal $principal `
-        -Description 'Rotate and remove expired EasyTime Laravel and queue service logs daily.' `
+        -Description 'Rotate and remove expired EasyTime application service logs daily.' `
         -Force | Out-Null
     Write-Host "Registered daily Windows service log maintenance task '$taskName'."
 }
 
-function Install-QueueWorkerService {
+function Install-ArtisanService {
     param(
         [string] $Name,
         [string] $Parameters,
@@ -133,7 +135,7 @@ function Install-QueueWorkerService {
                 [TimeSpan]::FromSeconds(15)
             )
         }
-        Write-Host "Updating existing '$Name' queue worker service."
+        Write-Host "Updating existing '$Name' Artisan service."
     } else {
         Invoke-Nssm @('install', $Name, $PhpPath)
         Set-NssmValue 'Start' @('SERVICE_DEMAND_START') $Name
@@ -172,13 +174,15 @@ function Install-QueueWorkerService {
 
 function Wait-ForTcpListener {
     param(
+        [string] $Name = $script:ServiceName,
+        [string] $Address = '127.0.0.1',
         [int] $Port,
         [int] $TimeoutSeconds = 90
     )
 
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
-        $service = Get-Service -Name $ServiceName -ErrorAction Stop
+        $service = Get-Service -Name $Name -ErrorAction Stop
         if ($service.Status -eq 'Stopped') {
             return $false
         }
@@ -186,7 +190,7 @@ function Wait-ForTcpListener {
         $client = $null
         try {
             $client = [System.Net.Sockets.TcpClient]::new()
-            $client.Connect([System.Net.IPAddress]::Loopback, $Port)
+            $client.Connect($Address, $Port)
             if ($client.Connected) {
                 return $true
             }
@@ -200,6 +204,31 @@ function Wait-ForTcpListener {
     }
 
     return $false
+}
+
+function Get-EnvironmentValue {
+    param(
+        [string] $Path,
+        [string] $Name,
+        [string] $Default
+    )
+
+    $entries = @(Get-Content -LiteralPath $Path |
+        Where-Object { $_ -match ('^\s*' + [regex]::Escape($Name) + '\s*=') })
+    if ($entries.Count -gt 1) {
+        throw ".env must not contain duplicate $Name values."
+    }
+    if ($entries.Count -eq 0) {
+        return $Default
+    }
+
+    $value = ($entries[0] -replace '^\s*[^=]+\s*=\s*', '').Trim()
+    if ($value.Length -ge 2 -and
+        (($value.StartsWith('"') -and $value.EndsWith('"')) -or
+            ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+        $value = $value.Substring(1, $value.Length - 2)
+    }
+    return $value
 }
 
 try {
@@ -360,7 +389,7 @@ try {
         $startError = $_.Exception.Message
     }
 
-    if (-not (Wait-ForTcpListener $appPort)) {
+    if (-not (Wait-ForTcpListener -Name $ServiceName -Port $appPort)) {
         Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
         throw "Service '$ServiceName' did not listen on port $appPort. Check storage\logs\windows-service\$ServiceName.out.log and storage\logs\windows-service\$ServiceName.err.log. Start-Service error: $startError"
     }
@@ -371,7 +400,7 @@ try {
     Get-Service -Name $ServiceName
     Write-Host "Laravel service listens on 0.0.0.0:$appPort. Use the server's reachable IP or hostname."
 
-    Install-QueueWorkerService `
+    Install-ArtisanService `
         -Name 'EasyTimeCentralQueue' `
         -Parameters 'artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600' `
         -PhpPath $PhpPath `
@@ -379,7 +408,7 @@ try {
         -LogRoot $logRoot `
         -PhpDirectory $phpDirectory `
         -PhpIniPath $phpIniPath
-    Install-QueueWorkerService `
+    Install-ArtisanService `
         -Name 'EasyTimeTenantQueue' `
         -Parameters 'artisan queue:work database_tenant --queue=tenant,notifications,import,export,activity-log,processing,low --sleep=3 --tries=3 --timeout=3600' `
         -PhpPath $PhpPath `
@@ -388,7 +417,83 @@ try {
         -PhpDirectory $phpDirectory `
         -PhpIniPath $phpIniPath
 
-    Remove-ExpiredServiceLogs @($logRoot) @($ServiceName, 'EasyTimeCentralQueue', 'EasyTimeTenantQueue')
+    Install-ArtisanService `
+        -Name 'EasyTimeScheduler' `
+        -Parameters 'artisan schedule:work' `
+        -PhpPath $PhpPath `
+        -ProjectRoot $ProjectRoot `
+        -LogRoot $logRoot `
+        -PhpDirectory $phpDirectory `
+        -PhpIniPath $phpIniPath
+
+    $reverbPortValue = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_PORT' '8080'
+    $reverbPort = 0
+    if (-not [int]::TryParse($reverbPortValue, [ref]$reverbPort) -or $reverbPort -lt 1 -or $reverbPort -gt 65535) {
+        throw '.env REVERB_SERVER_PORT must be a port number from 1 through 65535.'
+    }
+    if ($reverbPort -eq $appPort) {
+        throw 'REVERB_SERVER_PORT must differ from the APP_URL port.'
+    }
+    $reverbHost = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_HOST' '0.0.0.0'
+    if ([string]::IsNullOrWhiteSpace($reverbHost) -or $reverbHost -notmatch '^[A-Za-z0-9.:-]+$') {
+        throw '.env REVERB_SERVER_HOST must be a valid host name or IP address without spaces.'
+    }
+    $existingReverbService = Get-Service -Name 'EasyTimeReverb' -ErrorAction SilentlyContinue
+    if ($null -ne $existingReverbService) {
+        $reverbRegistration = Get-CimInstance Win32_Service -Filter "Name='EasyTimeReverb'"
+        if ($null -eq $reverbRegistration -or $reverbRegistration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service 'EasyTimeReverb' is not registered with NSSM. Inspect it manually instead of replacing it."
+        }
+        if ($existingReverbService.Status -ne 'Stopped') {
+            Stop-Service -Name 'EasyTimeReverb' -Force
+            $existingReverbService = Get-Service -Name 'EasyTimeReverb'
+            $existingReverbService.WaitForStatus(
+                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                [TimeSpan]::FromSeconds(15)
+            )
+        }
+    }
+    $reverbListener = $null
+    try {
+        $reverbListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $reverbPort)
+        $reverbListener.Start()
+    } catch [System.Net.Sockets.SocketException] {
+        throw "Reverb port $reverbPort is already in use. Update REVERB_SERVER_PORT or stop the other listener before installing the service."
+    } finally {
+        if ($null -ne $reverbListener) {
+            $reverbListener.Stop()
+        }
+    }
+    Install-ArtisanService `
+        -Name 'EasyTimeReverb' `
+        -Parameters "artisan reverb:start --host=$reverbHost --port=$reverbPort" `
+        -PhpPath $PhpPath `
+        -ProjectRoot $ProjectRoot `
+        -LogRoot $logRoot `
+        -PhpDirectory $phpDirectory `
+        -PhpIniPath $phpIniPath
+    Ensure-ApplicationFirewallRule $reverbPort "EasyTime Reverb $reverbPort"
+    $reverbCheckAddress = if ($reverbHost -eq '0.0.0.0') {
+        '127.0.0.1'
+    } elseif ($reverbHost -eq '::') {
+        '::1'
+    } else {
+        $reverbHost
+    }
+    if (-not (Wait-ForTcpListener -Name 'EasyTimeReverb' -Address $reverbCheckAddress -Port $reverbPort)) {
+        Set-NssmValue 'AppExit' @('Default', 'Exit') 'EasyTimeReverb'
+        Set-NssmValue 'Start' @('SERVICE_DEMAND_START') 'EasyTimeReverb'
+        Stop-Service -Name 'EasyTimeReverb' -Force -ErrorAction SilentlyContinue
+        throw "Reverb service did not listen on port $reverbPort. Check storage\logs\windows-service\EasyTimeReverb.out.log and storage\logs\windows-service\EasyTimeReverb.err.log."
+    }
+
+    Remove-ExpiredServiceLogs @($logRoot) @(
+        $ServiceName,
+        'EasyTimeCentralQueue',
+        'EasyTimeTenantQueue',
+        'EasyTimeScheduler',
+        'EasyTimeReverb'
+    )
     Register-DailyServiceLogTask $ProjectRoot
 } catch {
     Write-Error $_

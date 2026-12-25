@@ -266,7 +266,7 @@ try {
         Write-Host 'Choose an action:'
         Write-Host '  1. Fresh installation'
         Write-Host '  2. Reinstallation (keep existing .env and database)'
-        Write-Host '  3. Uninstall Laravel, queue, and HTTPS services (keep application and database)'
+        Write-Host '  3. Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services (keep application and database)'
         Write-Host '  4. Configure/update SSL certificate'
         Write-Host '  5. Exit'
         $mode = Read-Host 'Enter 1, 2, 3, 4, or 5'
@@ -286,7 +286,7 @@ try {
     }
 
     if ($mode -eq '3') {
-        $confirmation = Read-Host 'Remove the Laravel, queue, and HTTPS services and their firewall rules? Application files and database will be kept. [y/N]'
+        $confirmation = Read-Host 'Remove the Laravel, queue, scheduler, Reverb, and HTTPS services and their firewall rules? Application files and database will be kept. [y/N]'
         if ($confirmation -notmatch '^(y|yes)$') {
             Write-Host 'Uninstall cancelled.'
             exit 21
@@ -440,7 +440,7 @@ try {
     }
 
     Write-Host ''
-    Write-Host 'Installation setup completed successfully.' -ForegroundColor Green
+    Write-Host 'Installation setup completed successfully, including Laravel, queue, scheduler, and Reverb services.' -ForegroundColor Green
 } catch {
     Write-Error $_
     exit 1

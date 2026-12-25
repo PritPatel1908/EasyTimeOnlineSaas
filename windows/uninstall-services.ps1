@@ -14,6 +14,7 @@ try {
 
     $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
     $httpsServiceName = 'EasyTimeCaddySSL'
+    $reverbPort = $null
     $httpsService = Get-Service -Name $httpsServiceName -ErrorAction SilentlyContinue
     if ($null -ne $httpsService) {
         $httpsRegistration = Get-CimInstance Win32_Service -Filter "Name='$httpsServiceName'"
@@ -99,45 +100,64 @@ try {
         Write-Host "Windows service '$ServiceName' is not installed."
     }
 
-    foreach ($queueServiceName in @('EasyTimeCentralQueue', 'EasyTimeTenantQueue')) {
-        $queueService = Get-Service -Name $queueServiceName -ErrorAction SilentlyContinue
-        if ($null -eq $queueService) {
-            Write-Host "Windows service '$queueServiceName' is not installed."
+    foreach ($managedServiceName in @(
+        'EasyTimeCentralQueue',
+        'EasyTimeTenantQueue',
+        'EasyTimeScheduler',
+        'EasyTimeReverb'
+    )) {
+        $managedService = Get-Service -Name $managedServiceName -ErrorAction SilentlyContinue
+        if ($null -eq $managedService) {
+            Write-Host "Windows service '$managedServiceName' is not installed."
             continue
         }
 
-        $queueRegistration = Get-CimInstance Win32_Service -Filter "Name='$queueServiceName'"
-        if ($null -eq $queueRegistration -or $queueRegistration.PathName -notmatch '(?i)nssm\.exe') {
-            throw "Service '$queueServiceName' is not registered with NSSM. Inspect it manually instead of removing it."
+        $managedRegistration = Get-CimInstance Win32_Service -Filter "Name='$managedServiceName'"
+        if ($null -eq $managedRegistration -or $managedRegistration.PathName -notmatch '(?i)nssm\.exe') {
+            throw "Service '$managedServiceName' is not registered with NSSM. Inspect it manually instead of removing it."
         }
-        if ($queueRegistration.PathName -match '^"([^"]+)"') {
-            $queueNssmPath = $Matches[1]
-        } elseif ($queueRegistration.PathName -match '^(\S+)') {
-            $queueNssmPath = $Matches[1]
+        if ($managedRegistration.PathName -match '^"([^"]+)"') {
+            $managedNssmPath = $Matches[1]
+        } elseif ($managedRegistration.PathName -match '^(\S+)') {
+            $managedNssmPath = $Matches[1]
         } else {
-            throw "Could not determine the NSSM executable for '$queueServiceName'."
+            throw "Could not determine the NSSM executable for '$managedServiceName'."
         }
-        if (-not (Test-Path -LiteralPath $queueNssmPath -PathType Leaf)) {
-            throw "NSSM executable not found: $queueNssmPath"
+        if (-not (Test-Path -LiteralPath $managedNssmPath -PathType Leaf)) {
+            throw "NSSM executable not found: $managedNssmPath"
         }
 
-        if ($queueService.Status -ne 'Stopped') {
-            Stop-Service -Name $queueServiceName -Force
-            $queueService = Get-Service -Name $queueServiceName
-            $queueService.WaitForStatus(
+        if ($managedServiceName -eq 'EasyTimeReverb') {
+            $parameters = & $managedNssmPath get $managedServiceName AppParameters
+            if ($LASTEXITCODE -ne 0) {
+                throw "Could not read the configuration for service '$managedServiceName'."
+            }
+            if ("$parameters" -notmatch '(?:^|\s)--port(?:=|\s+)(\d{1,5})(?:\s|$)') {
+                throw "Could not determine the Reverb port for '$managedServiceName'; no changes were made."
+            }
+            $reverbPort = [int]$Matches[1]
+            if ($reverbPort -lt 1 -or $reverbPort -gt 65535) {
+                throw "Service '$managedServiceName' has an invalid Reverb port."
+            }
+        }
+
+        if ($managedService.Status -ne 'Stopped') {
+            Stop-Service -Name $managedServiceName -Force
+            $managedService = Get-Service -Name $managedServiceName
+            $managedService.WaitForStatus(
                 [System.ServiceProcess.ServiceControllerStatus]::Stopped,
                 [TimeSpan]::FromSeconds(15)
             )
         }
 
-        & $queueNssmPath remove $queueServiceName confirm
+        & $managedNssmPath remove $managedServiceName confirm
         if ($LASTEXITCODE -ne 0) {
-            throw "NSSM failed to remove service '$queueServiceName' (exit code $LASTEXITCODE)."
+            throw "NSSM failed to remove service '$managedServiceName' (exit code $LASTEXITCODE)."
         }
-        if ($null -ne (Get-Service -Name $queueServiceName -ErrorAction SilentlyContinue)) {
-            throw "Service '$queueServiceName' is still registered after the NSSM removal request."
+        if ($null -ne (Get-Service -Name $managedServiceName -ErrorAction SilentlyContinue)) {
+            throw "Service '$managedServiceName' is still registered after the NSSM removal request."
         }
-        Write-Host "Removed Windows service '$queueServiceName'."
+        Write-Host "Removed Windows service '$managedServiceName'."
     }
 
     if ($null -ne $httpsService) {
@@ -181,6 +201,37 @@ try {
         }
     } else {
         Write-Warning 'Could not determine the application port, so no firewall rule was removed.'
+    }
+
+    if ($null -eq $reverbPort) {
+        $environmentPath = Join-Path $ProjectRoot '.env'
+        if (Test-Path -LiteralPath $environmentPath -PathType Leaf) {
+            $reverbEntries = @(Get-Content -LiteralPath $environmentPath |
+                Where-Object { $_ -match '^\s*REVERB_SERVER_PORT\s*=' })
+            if ($reverbEntries.Count -eq 0) {
+                $reverbPort = 8080
+            } elseif ($reverbEntries.Count -eq 1 -and
+                $reverbEntries[0] -match '^\s*REVERB_SERVER_PORT\s*=\s*["'']?(\d{1,5})') {
+                $candidatePort = [int]$Matches[1]
+                if ($candidatePort -ge 1 -and $candidatePort -le 65535) {
+                    $reverbPort = $candidatePort
+                }
+            }
+        } else {
+            $reverbPort = 8080
+        }
+    }
+    if ($null -ne $reverbPort) {
+        $reverbFirewallRule = @(Get-NetFirewallRule -DisplayName "EasyTime Reverb $reverbPort" -ErrorAction SilentlyContinue)
+        if ($reverbFirewallRule.Count -gt 1) {
+            throw "Multiple firewall rules use 'EasyTime Reverb $reverbPort'. Service removal completed; inspect those rules manually."
+        }
+        if ($reverbFirewallRule.Count -eq 1) {
+            $reverbFirewallRule | Remove-NetFirewallRule
+            Write-Host "Removed Windows Firewall rule 'EasyTime Reverb $reverbPort'."
+        }
+    } else {
+        Write-Warning 'Could not determine the Reverb port, so no Reverb firewall rule was removed.'
     }
 
     $httpsPort = 8443
