@@ -154,6 +154,10 @@ function Install-ArtisanService {
     Set-NssmValue 'AppRotateSeconds' @('0') $Name
     Set-NssmValue 'AppRestartDelay' @('5000') $Name
     Set-NssmValue 'AppExit' @('Default', 'Restart') $Name
+    Set-NssmValue 'AppStopMethodSkip' @('0') $Name
+    Set-NssmValue 'AppStopMethodConsole' @('1500') $Name
+    Set-NssmValue 'AppStopMethodWindow' @('1500') $Name
+    Set-NssmValue 'AppStopMethodThreads' @('1500') $Name
     if (Test-Path -LiteralPath $PhpIniPath -PathType Leaf) {
         $machinePath = [Environment]::ExpandEnvironmentVariables(
             [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -366,6 +370,10 @@ try {
     Set-NssmValue 'AppRotateOnline' @('1')
     Set-NssmValue 'AppRotateSeconds' @('0')
     Set-NssmValue 'AppRestartDelay' @('5000')
+    Set-NssmValue 'AppStopMethodSkip' @('0')
+    Set-NssmValue 'AppStopMethodConsole' @('1500')
+    Set-NssmValue 'AppStopMethodWindow' @('1500')
+    Set-NssmValue 'AppStopMethodThreads' @('1500')
     Set-NssmValue 'AppExit' @('Default', 'Exit')
     Invoke-Nssm @('reset', $ServiceName, 'AppNoConsole')
     $phpDirectory = Split-Path -Parent $PhpPath

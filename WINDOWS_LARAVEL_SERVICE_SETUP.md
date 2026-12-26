@@ -23,6 +23,11 @@ on the selected port; clients must use the detected/reachable server IP, not
 Choose **Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services** from
 the wizard to remove the services and their matching firewall rules while
 keeping application files and the database.
+Choose **Stop all ... services** to stop every managed service and destroy its
+PHP child process instances while keeping the Windows service registrations
+for a later start.
+Choose **Start all ... services** to start the existing EasyTime Windows
+service registrations without reinstalling or creating new services.
 During a fresh installation, the wizard offers optional SSL certificate and
 private-key file paths after the Laravel service starts. It supports a single
 PEM certificate or a full-chain PEM bundle such as `fullchain.pem`. For a

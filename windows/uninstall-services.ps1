@@ -13,6 +13,31 @@ try {
     }
 
     $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+    function Test-AppDirectoryInProject {
+        param(
+            [string] $ServiceName,
+            [string] $NssmPath
+        )
+
+        $appDirectory = (& $NssmPath get $ServiceName AppDirectory | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appDirectory)) {
+            throw "Could not verify that service '$ServiceName' belongs to this project."
+        }
+        try {
+            $resolvedAppDirectory = (Resolve-Path -LiteralPath $appDirectory -ErrorAction Stop).Path
+        } catch {
+            throw "Service '$ServiceName' has an invalid AppDirectory outside this project."
+        }
+        $rootPrefix = $ProjectRoot.TrimEnd('\') + '\'
+        if (-not $resolvedAppDirectory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Service '$ServiceName' belongs outside project root '$ProjectRoot'. Refusing to uninstall it."
+        }
+    }
+
+    & (Join-Path $PSScriptRoot 'stop-services.ps1') -ProjectRoot $ProjectRoot
+    if (-not $?) {
+        throw 'Failed to stop managed services and destroy their child processes.'
+    }
     $httpsServiceName = 'EasyTimeCaddySSL'
     $reverbPort = $null
     $httpsService = Get-Service -Name $httpsServiceName -ErrorAction SilentlyContinue
@@ -31,6 +56,7 @@ try {
         if (-not (Test-Path -LiteralPath $httpsNssmPath -PathType Leaf)) {
             throw "NSSM executable not found: $httpsNssmPath"
         }
+        Test-AppDirectoryInProject -ServiceName $httpsServiceName -NssmPath $httpsNssmPath
     }
 
     $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
@@ -52,6 +78,7 @@ try {
         if (-not (Test-Path -LiteralPath $nssmPath -PathType Leaf)) {
             throw "NSSM executable not found: $nssmPath"
         }
+        Test-AppDirectoryInProject -ServiceName $ServiceName -NssmPath $nssmPath
 
         $parameters = & $nssmPath get $ServiceName AppParameters
         if ($LASTEXITCODE -ne 0) {
@@ -126,6 +153,7 @@ try {
         if (-not (Test-Path -LiteralPath $managedNssmPath -PathType Leaf)) {
             throw "NSSM executable not found: $managedNssmPath"
         }
+        Test-AppDirectoryInProject -ServiceName $managedServiceName -NssmPath $managedNssmPath
 
         if ($managedServiceName -eq 'EasyTimeReverb') {
             $parameters = & $managedNssmPath get $managedServiceName AppParameters

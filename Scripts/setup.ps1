@@ -261,7 +261,7 @@ try {
     $environmentPath = Join-Path $ProjectRoot '.env'
 
     $mode = ''
-    while ($mode -notin @('1', '2', '3', '4', '5')) {
+    while ($mode -notin @('1', '2', '3', '4', '5', '6', '7')) {
         Write-Host ''
         Write-Host 'Choose an action:'
         Write-Host '  1. Fresh installation'
@@ -269,11 +269,31 @@ try {
         Write-Host '  3. Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services (keep application and database)'
         Write-Host '  4. Configure/update SSL certificate'
         Write-Host '  5. Exit'
-        $mode = Read-Host 'Enter 1, 2, 3, 4, or 5'
+        Write-Host '  6. Stop all Laravel, queue, scheduler, Reverb, and HTTPS services'
+        Write-Host '  7. Start all Laravel, queue, scheduler, Reverb, and HTTPS services'
+        $mode = Read-Host 'Enter 1, 2, 3, 4, 5, 6, or 7'
     }
 
     if ($mode -eq '5') {
         exit 21
+    }
+
+    if ($mode -eq '6') {
+        & (Join-Path $ProjectRoot 'windows\stop-services.ps1') -ProjectRoot $ProjectRoot
+        if (-not $?) {
+            throw 'Service stop failed.'
+        }
+
+        exit 22
+    }
+
+    if ($mode -eq '7') {
+        & (Join-Path $ProjectRoot 'windows\start-services.ps1') -ProjectRoot $ProjectRoot
+        if (-not $?) {
+            throw 'Service start failed.'
+        }
+
+        exit 23
     }
 
     if ($mode -eq '4') {
