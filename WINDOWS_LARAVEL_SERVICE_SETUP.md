@@ -1,8 +1,8 @@
 # Windows Laravel, queue, scheduler, and Reverb services
 
 This setup registers `EasyTimeLaravel`, which runs PHP's built-in server with
-Laravel's router on all IPv4 interfaces, separate central and tenant queue
-worker services, Laravel's scheduler, and the Reverb WebSocket server. Optional
+Laravel's router on all IPv4 interfaces, a central queue worker, an autoscaled
+tenant worker pool, Laravel's scheduler, and the Reverb WebSocket server. Optional
 HTTPS is provided by a separate Caddy service, `EasyTimeCaddySSL`,
 reverse-proxying requests to Laravel.
 
@@ -66,17 +66,26 @@ so a failed installation will not leave a broken service restarting in a loop.
 The service runs as the built-in `NetworkService` account instead of
 `LocalSystem`.
 
-The queue workers also run as `NetworkService`, using the project root as their
+The queue services also run as `NetworkService`, using the project root as their
 working directory. Central SaaS admin jobs use the `database` connection and
-`default` queue. Tenant jobs use `database_tenant` and all tenant queues:
+`default` queue. The tenant pool uses `database_tenant` and these queues by
+default:
 
 ```text
 php artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600
-php artisan queue:work database_tenant --queue=tenant,notifications,import,export,activity-log,processing,low --sleep=3 --tries=3 --timeout=3600
+php artisan queue:tenant-autoscale
 ```
 
-These are installed as `EasyTimeCentralQueue` and `EasyTimeTenantQueue` and
-configured to start automatically and restart if the worker exits. Rerun
+`EasyTimeCentralQueue` runs the central worker. `EasyTimeTenantQueue` runs a
+small autoscaler that checks the shared tenant queue every two seconds and
+starts up to 20 tenant workers (one worker per ready job, capped at the
+configured maximum). Each worker uses `--stop-when-empty`; when no ready jobs
+remain, its PHP process exits and releases its worker memory. Only the small
+autoscaler service remains running while the queue is idle. Set
+`TENANT_QUEUE_MAX_WORKERS` to a value from 1 through 20, and
+`TENANT_QUEUE_POLL_INTERVAL` to a value from 1 through 60 seconds. The queues
+can be changed with `TENANT_QUEUE_WORKER_QUEUES`. These services are configured
+to start automatically and restart if the service process exits. Rerun
 `Scripts\manage_services.bat` and choose **Reinstallation** to update/restart
 the web, queue, scheduler, and Reverb services after changing the application or
 `.env`.

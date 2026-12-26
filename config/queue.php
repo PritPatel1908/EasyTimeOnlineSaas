@@ -152,6 +152,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tenant Worker Pool
+    |--------------------------------------------------------------------------
+    |
+    | The Windows tenant queue service launches one short-lived worker per
+    | ready job, up to the configured cap. Workers use --stop-when-empty so
+    | their PHP processes exit after the backlog drains.
+    */
+
+    'tenant_worker_pool' => [
+        'queues' => env('TENANT_QUEUE_WORKER_QUEUES', 'tenant,notifications,import,export,activity-log,processing,low'),
+        'max_workers' => (int) env('TENANT_QUEUE_MAX_WORKERS', 20),
+        'poll_interval' => (int) env('TENANT_QUEUE_POLL_INTERVAL', 2),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Job Batching
     |--------------------------------------------------------------------------
     */

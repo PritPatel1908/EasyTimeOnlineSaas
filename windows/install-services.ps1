@@ -410,7 +410,7 @@ try {
         -PhpIniPath $phpIniPath
     Install-ArtisanService `
         -Name 'EasyTimeTenantQueue' `
-        -Parameters 'artisan queue:work database_tenant --queue=tenant,notifications,import,export,activity-log,processing,low --sleep=3 --tries=3 --timeout=3600' `
+        -Parameters 'artisan queue:tenant-autoscale' `
         -PhpPath $PhpPath `
         -ProjectRoot $ProjectRoot `
         -LogRoot $logRoot `
