@@ -37,7 +37,7 @@ function Test-ServiceProjectScope {
     param([string] $ServiceName)
 
     $nssmPath = Get-NssmPath -ServiceName $ServiceName
-    $appDirectory = (& $nssmPath get $ServiceName AppDirectory | Out-String).Trim()
+    $appDirectory = (& $nssmPath get $ServiceName AppDirectory 2>$null | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) {
         throw "Could not read AppDirectory for '$ServiceName'."
     }
@@ -51,10 +51,11 @@ function Test-ServiceProjectScope {
         return $false
     }
 
-    $rootPrefix = $ProjectRoot.TrimEnd('\') + '\'
-    return $resolvedAppDirectory.StartsWith(
-        $rootPrefix,
-        [System.StringComparison]::OrdinalIgnoreCase
+    $normalizedRoot = $ProjectRoot.TrimEnd('\')
+    $rootPrefix = $normalizedRoot + '\'
+    return (
+        $resolvedAppDirectory.Equals($normalizedRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        $resolvedAppDirectory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
     )
 }
 

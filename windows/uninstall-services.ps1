@@ -19,7 +19,7 @@ try {
             [string] $NssmPath
         )
 
-        $appDirectory = (& $NssmPath get $ServiceName AppDirectory | Out-String).Trim()
+        $appDirectory = (& $NssmPath get $ServiceName AppDirectory 2>$null | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appDirectory)) {
             throw "Could not verify that service '$ServiceName' belongs to this project."
         }
@@ -28,8 +28,13 @@ try {
         } catch {
             throw "Service '$ServiceName' has an invalid AppDirectory outside this project."
         }
-        $rootPrefix = $ProjectRoot.TrimEnd('\') + '\'
-        if (-not $resolvedAppDirectory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $normalizedRoot = $ProjectRoot.TrimEnd('\')
+        $rootPrefix = $normalizedRoot + '\'
+        $isInProject = (
+            $resolvedAppDirectory.Equals($normalizedRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+            $resolvedAppDirectory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+        )
+        if (-not $isInProject) {
             throw "Service '$ServiceName' belongs outside project root '$ProjectRoot'. Refusing to uninstall it."
         }
     }

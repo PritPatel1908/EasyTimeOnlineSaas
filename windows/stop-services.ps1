@@ -35,7 +35,7 @@ function Test-ServiceProjectScope {
         return $false
     }
 
-    $appDirectory = (& $nssmPath get $ServiceName AppDirectory | Out-String).Trim()
+    $appDirectory = (& $nssmPath get $ServiceName AppDirectory 2>$null | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appDirectory)) {
         return $false
     }
@@ -45,10 +45,11 @@ function Test-ServiceProjectScope {
         return $false
     }
 
-    $rootPrefix = $ProjectRoot.TrimEnd('\') + '\'
-    return $resolvedAppDirectory.StartsWith(
-        $rootPrefix,
-        [System.StringComparison]::OrdinalIgnoreCase
+    $normalizedRoot = $ProjectRoot.TrimEnd('\')
+    $rootPrefix = $normalizedRoot + '\'
+    return (
+        $resolvedAppDirectory.Equals($normalizedRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        $resolvedAppDirectory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
     )
 }
 
