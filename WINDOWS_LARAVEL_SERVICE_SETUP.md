@@ -12,13 +12,8 @@ reverse-proxying requests to Laravel.
 
 ## 1. Configure the application
 
-Run `Scripts\manage_services.bat` and approve the administrator prompt. This
-opens the full Windows GUI service manager. Use the **Services** tab to start,
-stop, restart, refresh, or open the application. Use **Setup** for a fresh
-installation, reinstallation, or service uninstall. Use **HTTPS** to configure
-the certificate, private key, and HTTPS port.
-
-The setup wizard does not ask for a server IP. It detects an active IPv4 address for
+Run `Scripts\manage_services.bat` and approve the administrator prompt. The
+wizard does not ask for a server IP. It detects an active IPv4 address for
 `APP_URL` and asks for the application port. After setup succeeds, the batch
 file installs and starts the Laravel, queue, scheduler, and Reverb services.
 The web service binds to `0.0.0.0`

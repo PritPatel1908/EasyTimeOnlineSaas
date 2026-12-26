@@ -1,22 +1,5 @@
 param(
-    [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
-    [ValidateSet('1', '2', '3', '4', '5', '6', '7')]
-    [string] $Mode,
-    [int] $ServerPort = 0,
-    [string] $CentralDomain = 'admin.saas.test',
-    [string] $TenantLocalDomain = 'saas.test',
-    [string] $TenantProdDomain = 'myapp.com',
-    [string] $AdminName,
-    [string] $AdminEmail,
-    [string] $AdminPassword,
-    [ValidateSet('1', '2')]
-    [string] $DatabaseChoice = '2',
-    [string] $DbHost,
-    [int] $DbPort = 1433,
-    [string] $DbName,
-    [string] $DbUsername,
-    [string] $DbPassword,
-    [switch] $SkipSslPrompt
+    [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 )
 
 $ErrorActionPreference = 'Stop'
@@ -277,20 +260,18 @@ try {
     $templatePath = Join-Path $ProjectRoot '.env.example'
     $environmentPath = Join-Path $ProjectRoot '.env'
 
-    $mode = $Mode
-    if ([string]::IsNullOrWhiteSpace($mode)) {
-        while ($mode -notin @('1', '2', '3', '4', '5', '6', '7')) {
-            Write-Host ''
-            Write-Host 'Choose an action:'
-            Write-Host '  1. Fresh installation'
-            Write-Host '  2. Reinstallation (keep existing .env and database)'
-            Write-Host '  3. Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services (keep application and database)'
-            Write-Host '  4. Configure/update SSL certificate'
-            Write-Host '  5. Exit'
-            Write-Host '  6. Stop all Laravel, queue, scheduler, Reverb, and HTTPS services'
-            Write-Host '  7. Start all Laravel, queue, scheduler, Reverb, and HTTPS services'
-            $mode = Read-Host 'Enter 1, 2, 3, 4, 5, 6, or 7'
-        }
+    $mode = ''
+    while ($mode -notin @('1', '2', '3', '4', '5', '6', '7')) {
+        Write-Host ''
+        Write-Host 'Choose an action:'
+        Write-Host '  1. Fresh installation'
+        Write-Host '  2. Reinstallation (keep existing .env and database)'
+        Write-Host '  3. Uninstall Laravel, queue, scheduler, Reverb, and HTTPS services (keep application and database)'
+        Write-Host '  4. Configure/update SSL certificate'
+        Write-Host '  5. Exit'
+        Write-Host '  6. Stop all Laravel, queue, scheduler, Reverb, and HTTPS services'
+        Write-Host '  7. Start all Laravel, queue, scheduler, Reverb, and HTTPS services'
+        $mode = Read-Host 'Enter 1, 2, 3, 4, 5, 6, or 7'
     }
 
     if ($mode -eq '5') {
@@ -325,12 +306,10 @@ try {
     }
 
     if ($mode -eq '3') {
-        if ([string]::IsNullOrWhiteSpace($Mode)) {
-            $confirmation = Read-Host 'Remove the Laravel, queue, scheduler, Reverb, and HTTPS services and their firewall rules? Application files and database will be kept. [y/N]'
-            if ($confirmation -notmatch '^(y|yes)$') {
-                Write-Host 'Uninstall cancelled.'
-                exit 21
-            }
+        $confirmation = Read-Host 'Remove the Laravel, queue, scheduler, Reverb, and HTTPS services and their firewall rules? Application files and database will be kept. [y/N]'
+        if ($confirmation -notmatch '^(y|yes)$') {
+            Write-Host 'Uninstall cancelled.'
+            exit 21
         }
 
         & (Join-Path $ProjectRoot 'windows\uninstall-services.ps1') -ProjectRoot $ProjectRoot
@@ -350,39 +329,20 @@ try {
         $appUrlIp = Get-AutoServerIp
         Write-Host 'Application service bind address: 0.0.0.0 (all IPv4 interfaces).'
         Write-Host "Using detected IP for APP_URL: $appUrlIp"
-        if ($ServerPort -gt 0) {
-            $listener = $null
-            try {
-                $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $ServerPort)
-                $listener.Start()
-            } catch [System.Net.Sockets.SocketException] {
-                throw "Port $ServerPort is already in use. Choose another application port."
-            } finally {
-                if ($null -ne $listener) {
-                    $listener.Stop()
-                }
-            }
-            $serverPort = $ServerPort
-        } else {
-            $serverPort = Read-Port 'Application server port (must be free)'
-        }
+        $serverPort = Read-Port 'Application server port (must be free)'
         $ipForUrl = $appUrlIp.ToString()
 
-        $centralDomain = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-DomainValue 'CENTRAL_DOMAIN_LOCAL' 'admin.saas.test' } else { $CentralDomain }
-        $tenantLocalDomain = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-DomainValue 'TENANT_BASE_DOMAIN_LOCAL' 'saas.test' } else { $TenantLocalDomain }
-        $tenantProdDomain = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-DomainValue 'TENANT_BASE_DOMAIN_PROD' 'myapp.com' } else { $TenantProdDomain }
+        $centralDomain = Read-DomainValue 'CENTRAL_DOMAIN_LOCAL' 'admin.saas.test'
+        $tenantLocalDomain = Read-DomainValue 'TENANT_BASE_DOMAIN_LOCAL' 'saas.test'
+        $tenantProdDomain = Read-DomainValue 'TENANT_BASE_DOMAIN_PROD' 'myapp.com'
 
         $databaseChoice = ''
-        if (-not [string]::IsNullOrWhiteSpace($Mode)) {
-            $databaseChoice = $DatabaseChoice
-        } else {
-            while ($databaseChoice -notin @('1', '2')) {
-                Write-Host ''
-                Write-Host 'Choose central database:'
-                Write-Host '  1. Microsoft SQL Server'
-                Write-Host '  2. SQLite'
-                $databaseChoice = Read-Host 'Enter 1 or 2'
-            }
+        while ($databaseChoice -notin @('1', '2')) {
+            Write-Host ''
+            Write-Host 'Choose central database:'
+            Write-Host '  1. Microsoft SQL Server'
+            Write-Host '  2. SQLite'
+            $databaseChoice = Read-Host 'Enter 1 or 2'
         }
 
         $values = [ordered]@{
@@ -390,27 +350,27 @@ try {
             'CENTRAL_DOMAIN_LOCAL' = ConvertTo-DotEnvValue $centralDomain
             'TENANT_BASE_DOMAIN_LOCAL' = ConvertTo-DotEnvValue $tenantLocalDomain
             'TENANT_BASE_DOMAIN_PROD' = ConvertTo-DotEnvValue $tenantProdDomain
-            'CENTRAL_ADMIN_NAME' = ConvertTo-DotEnvValue $(if ([string]::IsNullOrWhiteSpace($Mode)) { Read-RequiredValue 'Central administrator name' } else { $AdminName })
+            'CENTRAL_ADMIN_NAME' = ConvertTo-DotEnvValue (Read-RequiredValue 'Central administrator name')
         }
 
-        $adminEmail = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-RequiredValue 'Central administrator email' } else { $AdminEmail }
+        $adminEmail = Read-RequiredValue 'Central administrator email'
         try {
             [void][System.Net.Mail.MailAddress]::new($adminEmail)
         } catch {
             throw 'Enter a valid email address for the central administrator.'
         }
         $values['CENTRAL_ADMIN_EMAIL'] = ConvertTo-DotEnvValue $adminEmail
-        $values['CENTRAL_ADMIN_PASSWORD'] = ConvertTo-DotEnvValue $(if ([string]::IsNullOrWhiteSpace($Mode)) { Read-ConfirmedPassword 'Central administrator password' } else { $AdminPassword })
+        $values['CENTRAL_ADMIN_PASSWORD'] = ConvertTo-DotEnvValue (Read-ConfirmedPassword 'Central administrator password')
 
         if ($databaseChoice -eq '1') {
-            $hostName = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-RequiredValue 'DB_HOST' } else { $DbHost }
-            $databasePort = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-DatabasePort } else { $DbPort }
-            $databaseName = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-RequiredValue 'DB_DATABASE' } else { $DbName }
+            $hostName = Read-RequiredValue 'DB_HOST'
+            $databasePort = Read-DatabasePort
+            $databaseName = Read-RequiredValue 'DB_DATABASE'
             if ($databaseName -notmatch '^[A-Za-z0-9_]{1,128}$') {
                 throw 'DB_DATABASE must contain only letters, numbers, or underscores (up to 128 characters).'
             }
-            $databaseUsername = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-RequiredValue 'DB_USERNAME' } else { $DbUsername }
-            $databasePassword = if ([string]::IsNullOrWhiteSpace($Mode)) { Read-ConfirmedPassword 'DB_PASSWORD' } else { $DbPassword }
+            $databaseUsername = Read-RequiredValue 'DB_USERNAME'
+            $databasePassword = Read-ConfirmedPassword 'DB_PASSWORD'
 
             $values['DB_CONNECTION'] = 'sqlsrv'
             $values['DB_HOST'] = ConvertTo-DotEnvValue $hostName
@@ -490,7 +450,7 @@ try {
         if (-not $?) {
             throw 'Saved SSL configuration could not be restarted.'
         }
-    } elseif ($mode -eq '1' -and -not $SkipSslPrompt) {
+    } elseif ($mode -eq '1') {
         Write-Host ''
         Write-Host 'Optional HTTPS setup: provide an SSL certificate and its private key.'
         & (Join-Path $ProjectRoot 'windows\configure-ssl.ps1') -ProjectRoot $ProjectRoot -Interactive

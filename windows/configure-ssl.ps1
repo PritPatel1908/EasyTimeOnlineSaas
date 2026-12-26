@@ -2,14 +2,13 @@ param(
     [string] $CertificatePath,
     [string] $PrivateKeyPath,
     [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
-    [int] $HttpsPort = 8443,
-    [switch] $UseHttpsPortParameter,
     [switch] $Interactive,
     [switch] $ReuseExisting
 )
 
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'EasyTimeCaddySSL'
+$HttpsPort = 8443
 $ManagedConfigMarker = '# EasyTimeOnlineSaas managed SSL configuration'
 
 function Invoke-Nssm {
@@ -154,9 +153,7 @@ try {
             $currentPortMatch = [regex]::Match($currentConfig, '(?m)^:(\d+)\s*\{')
             if ($currentPortMatch.Success) {
                 $previousHttpsPort = [int]$currentPortMatch.Groups[1].Value
-                if (-not $UseHttpsPortParameter) {
-                    $HttpsPort = $previousHttpsPort
-                }
+                $HttpsPort = $previousHttpsPort
             }
         }
     }
@@ -179,9 +176,7 @@ try {
             if (-not $savedPortMatch.Success) {
                 throw 'Could not read the HTTPS port from the managed Caddyfile.'
             }
-            if (-not $UseHttpsPortParameter) {
-                $HttpsPort = [int]$savedPortMatch.Groups[1].Value
-            }
+            $HttpsPort = [int]$savedPortMatch.Groups[1].Value
         }
         $certificateMatch = [regex]::Match($existingConfig, '(?m)^\s*tls\s+"([^"]+)"\s+"([^"]+)"\s*$')
         if (-not $certificateMatch.Success) {
