@@ -298,6 +298,91 @@ class TenantManualPunchApplicationModuleTest extends TestCase
         }
     }
 
+    public function test_application_submission_blocks_same_employee_punch_type_and_date_until_rejected_or_cancelled(): void
+    {
+        $this->createWorkflowTables();
+
+        try {
+            Bus::fake();
+            DB::table('approval_flows')->insert([
+                'id' => 10,
+                'approval_flow_code' => 'manual-punch-flow',
+                'status' => 1,
+            ]);
+            DB::table('approval_flow_details')->insert([
+                'id' => 20,
+                'level' => 1,
+                'approval_flow_id' => 10,
+            ]);
+            DB::table('users')->insert([
+                'id' => 101,
+                'name' => 'Employee One',
+                'code' => 'E001',
+                'manual_punch_approval_flow_id' => 10,
+            ]);
+            DB::table('manual_punch_applications')->insert([
+                'id' => 1,
+                'punch_type' => '1',
+                'punch_date' => '2026-10-24',
+                'punch_time' => '09:30:00',
+            ]);
+            DB::table('manual_punch_application_users')->insert([
+                'manual_punch_application_id' => 1,
+                'user_id' => 101,
+            ]);
+            DB::table('approval_statuses')->insert([
+                'id' => 1,
+                'approvable_id' => 1,
+                'approvable_type' => ManualPunchApplication::class,
+                'approval_status' => 'pending',
+                'approval_flow_id' => 10,
+            ]);
+
+            $workflow = app(ManualPunchApplicationWorkflow::class);
+            $payload = [
+                'punch_type' => '1',
+                'punch_date' => '2026-10-24',
+                'punch_time' => '10:00:00',
+                'reason' => 'Correction',
+            ];
+
+            try {
+                $workflow->create($payload, [101], 101);
+                $this->fail('A pending same-day punch application must block a duplicate.');
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                $this->assertArrayHasKey('users', $exception->errors());
+            }
+
+            DB::table('approval_statuses')->where('id', 1)->update([
+                'approval_status' => 'approved',
+            ]);
+
+            try {
+                $workflow->create($payload, [101], 101);
+                $this->fail('An approved same-day punch application must block a duplicate.');
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                $this->assertArrayHasKey('users', $exception->errors());
+            }
+
+            DB::table('approval_statuses')->where('id', 1)->update([
+                'approval_status' => 'rejected',
+            ]);
+            $created = $workflow->create($payload, [101], 101);
+            $this->assertCount(1, $created);
+
+            DB::table('approval_statuses')->insert([
+                'approvable_id' => $created->first()->id,
+                'approvable_type' => ManualPunchApplication::class,
+                'approval_status' => 'cancelled',
+                'approval_flow_id' => 10,
+            ]);
+            $allowedAfterCancellation = $workflow->create($payload, [101], 101);
+            $this->assertCount(1, $allowedAfterCancellation);
+        } finally {
+            $this->dropWorkflowTables();
+        }
+    }
+
     public function test_application_requests_use_manual_punch_fields_and_require_users_on_update(): void
     {
         $storeRules = (new StoreManualPunchApplicationRequest)->rules();
