@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TenantOutDutyApplicationModuleTest extends TestCase
@@ -312,5 +313,153 @@ class TenantOutDutyApplicationModuleTest extends TestCase
 
         $this->assertTrue($validator->fails());
         $this->assertArrayHasKey('users', $validator->errors()->messages());
+    }
+
+    public function test_create_rejects_an_overlapping_pending_od_application_for_the_same_employee(): void
+    {
+        $this->setUpOdConflictSchema();
+        $this->seedExistingOdApplication('pending');
+        Bus::fake();
+
+        $this->assertOverlappingApplicationIsRejectedWithMessage(
+            'One or more selected employees already have a pending OD application that overlaps the selected period.',
+        );
+    }
+
+    public function test_create_rejects_an_overlapping_approved_od_application_for_the_same_employee(): void
+    {
+        $this->setUpOdConflictSchema();
+        $this->seedExistingOdApplication('approved');
+        Bus::fake();
+
+        $this->assertOverlappingApplicationIsRejectedWithMessage(
+            'One or more selected employees already have an approved OD application that overlaps the selected period.',
+        );
+    }
+
+    public function test_create_allows_a_period_starting_when_an_existing_application_ends(): void
+    {
+        $this->setUpOdConflictSchema();
+        $this->seedExistingOdApplication('pending');
+        Bus::fake();
+
+        app(OutDutyApplicationWorkflow::class)->create([
+            'od_start_date_time' => '2026-12-20T12:00',
+            'od_end_date_time' => '2026-12-20T13:00',
+            'reason' => 'Adjacent request',
+        ], [101], 101);
+
+        $this->assertDatabaseCount('out_duty_applications', 2);
+    }
+
+    public function test_update_ignores_its_own_application(): void
+    {
+        $this->setUpOdConflictSchema();
+        $this->seedExistingOdApplication('pending');
+        Bus::fake();
+
+        $application = OutDutyApplication::query()->findOrFail(1);
+        app(OutDutyApplicationWorkflow::class)->update($application, [
+            'od_start_date_time' => '2026-12-20 09:00:00',
+            'od_end_date_time' => '2026-12-20 12:00:00',
+            'reason' => 'Updated request',
+        ], [101], 101);
+
+        $this->assertDatabaseHas('out_duty_applications', [
+            'id' => 1,
+            'od_start_date_time' => '2026-12-20 09:00:00',
+            'od_end_date_time' => '2026-12-20 12:00:00',
+        ]);
+    }
+
+    private function setUpOdConflictSchema(): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+        ]);
+        DB::purge('sqlite');
+
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('code')->nullable();
+            $table->unsignedBigInteger('od_approval_flow_id')->nullable();
+            $table->softDeletes();
+        });
+        Schema::create('approval_flows', function (Blueprint $table): void {
+            $table->id();
+            $table->string('approval_flow_code');
+            $table->softDeletes();
+        });
+        Schema::create('approval_flow_details', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('approval_flow_id');
+            $table->unsignedInteger('level');
+        });
+        Schema::create('approval_statuses', function (Blueprint $table): void {
+            $table->id();
+            $table->morphs('approvable');
+            $table->string('approval_status');
+            $table->unsignedBigInteger('approval_flow_id')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->unsignedBigInteger('updated_by')->nullable();
+            $table->timestamps();
+        });
+
+        $applicationMigration = require base_path(
+            'database/migrations/tenant/2026_12_20_000000_create_out_duty_applications_table.php',
+        );
+        $pivotMigration = require base_path(
+            'database/migrations/tenant/2026_12_20_000001_create_out_duty_application_users_table.php',
+        );
+        $applicationMigration->up();
+        $pivotMigration->up();
+
+        DB::table('approval_flows')->insert(['id' => 10, 'approval_flow_code' => 'OD Flow']);
+        DB::table('approval_flow_details')->insert([
+            'id' => 20,
+            'approval_flow_id' => 10,
+            'level' => 1,
+        ]);
+        DB::table('users')->insert([
+            ['id' => 101, 'name' => 'Employee One', 'code' => 'E001', 'od_approval_flow_id' => 10],
+            ['id' => 102, 'name' => 'Employee Two', 'code' => 'E002', 'od_approval_flow_id' => 10],
+        ]);
+    }
+
+    private function seedExistingOdApplication(string $status): void
+    {
+        DB::table('out_duty_applications')->insert([
+            'id' => 1,
+            'od_start_date_time' => '2026-12-20 09:00:00',
+            'od_end_date_time' => '2026-12-20 12:00:00',
+            'reason' => 'Existing request',
+        ]);
+        DB::table('out_duty_application_users')->insert([
+            'out_duty_application_id' => 1,
+            'user_id' => 101,
+        ]);
+        DB::table('approval_statuses')->insert([
+            'approvable_id' => 1,
+            'approvable_type' => OutDutyApplication::class,
+            'approval_status' => $status,
+            'approval_flow_id' => 10,
+        ]);
+    }
+
+    private function assertOverlappingApplicationIsRejectedWithMessage(string $expectedMessage): void
+    {
+        try {
+            app(OutDutyApplicationWorkflow::class)->create([
+                'od_start_date_time' => '2026-12-20T11:00',
+                'od_end_date_time' => '2026-12-20T13:00',
+                'reason' => 'Overlapping request',
+            ], [101], 101);
+
+            $this->fail('Expected the overlapping OD application to be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertSame($expectedMessage, $exception->errors()['od_start_date_time'][0] ?? null);
+        }
     }
 }
