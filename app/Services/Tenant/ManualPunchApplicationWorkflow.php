@@ -21,7 +21,9 @@ class ManualPunchApplicationWorkflow
     public function create(array $payload, array $userIds, int $actorId): Collection
     {
         return DB::transaction(function () use ($payload, $userIds, $actorId): Collection {
+            $this->lockUsers($userIds);
             $groups = $this->usersByApprovalFlow($userIds);
+            $this->ensureNoActiveDuplicate($payload, $groups);
             $application = ManualPunchApplication::query()->create($payload + [
                 'created_by' => $actorId,
                 'updated_by' => $actorId,
@@ -44,7 +46,9 @@ class ManualPunchApplicationWorkflow
     public function update(ManualPunchApplication $application, array $payload, array $userIds, int $actorId): void
     {
         DB::transaction(function () use ($application, $payload, $userIds, $actorId): void {
+            $this->lockUsers($userIds);
             $groups = $this->usersByApprovalFlow($userIds);
+            $this->ensureNoActiveDuplicate($payload, $groups, (int) $application->id);
             $application->update($payload + ['updated_by' => $actorId]);
             $application->Users()->sync($userIds);
             CreateManualPunchApplicationApprovals::dispatch(
@@ -53,6 +57,73 @@ class ManualPunchApplicationWorkflow
                 $actorId,
             )->onConnection('database_tenant')->onQueue('processing')->afterCommit();
         });
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     */
+    private function lockUsers(array $userIds): void
+    {
+        User::query()
+            ->whereIn('id', array_values(array_unique($userIds)))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<int, Collection<int, User>>  $groups
+     */
+    private function ensureNoActiveDuplicate(
+        array $payload,
+        array $groups,
+        ?int $exceptApplicationId = null,
+    ): void {
+        $duplicateStatuses = collect();
+
+        foreach ($groups as $approvalFlowId => $users) {
+            $query = ManualPunchApplication::query()
+                ->where('punch_type', $payload['punch_type'])
+                ->whereDate('punch_date', $payload['punch_date'])
+                ->whereHas('Users', static function ($query) use ($users): void {
+                    $query->whereIn('users.id', $users->modelKeys());
+                })
+                ->with(['approval_statuses' => static function ($query) use ($approvalFlowId): void {
+                    $query
+                        ->where('approval_flow_id', $approvalFlowId)
+                        ->whereIn('approval_status', ['pending', 'approved']);
+                }])
+                ->whereHas('approval_statuses', static function ($query) use ($approvalFlowId): void {
+                    $query
+                        ->where('approval_flow_id', $approvalFlowId)
+                        ->whereIn('approval_status', ['pending', 'approved']);
+                });
+
+            if ($exceptApplicationId !== null) {
+                $query->whereKeyNot($exceptApplicationId);
+            }
+
+            $duplicateStatuses = $duplicateStatuses->merge(
+                $query->get()->flatMap(
+                    static fn (ManualPunchApplication $application) => $application->approval_statuses->pluck('approval_status'),
+                ),
+            );
+        }
+
+        $hasPending = $duplicateStatuses->contains('pending');
+        $hasApproved = $duplicateStatuses->contains('approved');
+        if ($hasPending || $hasApproved) {
+            $message = match (true) {
+                $hasPending && $hasApproved => 'One or more selected employees already have a pending or approved application for this punch type and date.',
+                $hasApproved => 'A punch application for this type and date has already been approved for one or more selected employees.',
+                default => 'A punch application for this type and date is already pending approval for one or more selected employees.',
+            };
+
+            throw ValidationException::withMessages([
+                'users' => $message,
+            ]);
+        }
     }
 
     /**
