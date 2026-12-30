@@ -47,6 +47,10 @@ class StoreManualShiftChangeRequest extends FormRequest
                 'array',
                 'min:1',
                 function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($this->input('shift_type') === 'auto' && is_array($value) && count($value) < 2) {
+                        $fail('The auto shift type must have at least two shifts.');
+                    }
+
                     if ($this->input('shift_type') === 'fixed' && is_array($value) && count($value) > 1) {
                         $fail('The fixed shift type can only have one shift.');
                     }

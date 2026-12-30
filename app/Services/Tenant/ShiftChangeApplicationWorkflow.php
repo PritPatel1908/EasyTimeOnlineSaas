@@ -22,6 +22,7 @@ class ShiftChangeApplicationWorkflow
     public function create(array $payload, array $userIds, array $shiftIds, int $actorId): Collection
     {
         return DB::transaction(function () use ($payload, $userIds, $shiftIds, $actorId): Collection {
+            $this->ensureNoOverlappingApplications($payload, $userIds, $shiftIds);
             $flowIds = $this->approvalFlowIds($userIds);
             $application = ShiftChangeApplication::query()->create($payload + [
                 'created_by' => $actorId,
@@ -53,6 +54,12 @@ class ShiftChangeApplicationWorkflow
         int $actorId,
     ): void {
         DB::transaction(function () use ($application, $payload, $userIds, $shiftIds, $actorId): void {
+            $this->ensureNoOverlappingApplications(
+                $payload,
+                $userIds,
+                $shiftIds,
+                (int) $application->id,
+            );
             $flowIds = $this->approvalFlowIds($userIds);
             $application->update($payload + ['updated_by' => $actorId]);
             $application->Users()->sync($userIds);
@@ -64,6 +71,85 @@ class ShiftChangeApplicationWorkflow
                 $actorId,
             )->onConnection('database_tenant')->onQueue('processing')->afterCommit();
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<int, int>  $userIds
+     * @param  array<int, int>  $shiftIds
+     */
+    private function ensureNoOverlappingApplications(
+        array $payload,
+        array $userIds,
+        array $shiftIds,
+        ?int $exceptApplicationId = null,
+    ): void {
+        User::query()
+            ->whereIn('id', $userIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+
+        $query = ShiftChangeApplication::query()
+            ->where('shift_type', $payload['shift_type'])
+            ->where(function ($query) use ($payload): void {
+                $query->whereNull('to_date')
+                    ->orWhere('to_date', '>=', $payload['from_date']);
+            })
+            ->where(function ($query) use ($payload): void {
+                if (! ($payload['is_forever'] ?? false)) {
+                    $query->where('from_date', '<=', $payload['to_date']);
+                }
+            })
+            ->whereHas('Users', static fn ($query) => $query->whereIn('users.id', $userIds));
+
+        if ($payload['shift_type'] === 'rotational') {
+            $query->where('shift_rotation_id', (int) $payload['shift_rotation_id']);
+        } else {
+            $query->whereHas(
+                'shifts',
+                static fn ($query) => $query->whereIn('shifts.id', $shiftIds),
+            );
+        }
+
+        $query->where(function ($query): void {
+            $query->whereDoesntHave(
+                'approval_statuses',
+                static fn ($statuses) => $statuses->whereNull('deleted_at'),
+            )->orWhere(function ($query): void {
+                $query->whereHas(
+                    'approval_statuses',
+                    static fn ($statuses) => $statuses->whereNull('deleted_at'),
+                )->whereDoesntHave(
+                    'approval_statuses',
+                    static fn ($statuses) => $statuses
+                        ->whereNull('deleted_at')
+                        ->where('approval_status', 'rejected'),
+                )->where(function ($query): void {
+                    $query->whereHas(
+                        'approval_statuses',
+                        static fn ($statuses) => $statuses
+                            ->whereNull('deleted_at')
+                            ->whereIn('approval_status', ['draft', 'pending']),
+                    )->orWhereDoesntHave(
+                        'approval_statuses',
+                        static fn ($statuses) => $statuses
+                            ->whereNull('deleted_at')
+                            ->where('approval_status', '<>', 'approved'),
+                    );
+                });
+            });
+        });
+
+        if ($exceptApplicationId !== null) {
+            $query->where('id', '<>', $exceptApplicationId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'from_date' => 'The selected period overlaps a pending or approved shift change application with the same shift type and shift.',
+            ]);
+        }
     }
 
     /**
