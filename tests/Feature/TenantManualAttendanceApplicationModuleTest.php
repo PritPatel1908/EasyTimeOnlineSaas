@@ -17,10 +17,95 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use ReflectionMethod;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TenantManualAttendanceApplicationModuleTest extends TestCase
 {
+    public function test_workflow_rejects_overlapping_pending_and_approved_periods_but_allows_editing_itself(): void
+    {
+        $this->createWorkflowTables();
+
+        try {
+            DB::table('approval_flows')->insert([
+                'id' => 10,
+                'approval_flow_code' => 'manual-flow',
+                'status' => 1,
+            ]);
+            DB::table('approval_flow_details')->insert([
+                'id' => 20,
+                'level' => 1,
+                'approval_flow_id' => 10,
+            ]);
+            DB::table('users')->insert([
+                'id' => 101,
+                'name' => 'Employee One',
+                'code' => 'E001',
+                'manual_attendance_approval_flow_id' => 10,
+            ]);
+            DB::table('manual_attendance_applications')->insert([
+                'id' => 1,
+                'in_time' => '2026-10-20 09:00:00',
+                'out_time' => '2026-10-20 18:00:00',
+            ]);
+            DB::table('manual_attendance_application_users')->insert([
+                'manual_attendance_application_id' => 1,
+                'user_id' => 101,
+            ]);
+            DB::table('approval_statuses')->insert([
+                'approvable_id' => 1,
+                'approvable_type' => ManualAttendanceApplication::class,
+                'approval_status' => 'pending',
+                'approval_flow_id' => 10,
+            ]);
+
+            Bus::fake();
+            $workflow = app(ManualAttendanceApplicationWorkflow::class);
+            try {
+                $workflow->create([
+                    'in_time' => '2026-10-20 09:30:00',
+                    'out_time' => '2026-10-20 17:00:00',
+                ], [101], 101);
+                $this->fail('An overlapping pending application should be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('in_time', $exception->errors());
+            }
+
+            $application = ManualAttendanceApplication::query()->findOrFail(1);
+            $workflow->update($application, [
+                'in_time' => '2026-10-20 09:00:00',
+                'out_time' => '2026-10-20 18:00:00',
+            ], [101], 101);
+
+            DB::table('approval_statuses')
+                ->where('approvable_id', 1)
+                ->where('approvable_type', ManualAttendanceApplication::class)
+                ->update(['approval_status' => 'approved']);
+            try {
+                $workflow->create([
+                    'in_time' => '2026-10-20 09:30:00',
+                    'out_time' => '2026-10-20 17:00:00',
+                ], [101], 101);
+                $this->fail('An overlapping approved application should be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('in_time', $exception->errors());
+            }
+
+            DB::table('approval_statuses')
+                ->where('approvable_id', 1)
+                ->where('approvable_type', ManualAttendanceApplication::class)
+                ->update(['approval_status' => 'rejected']);
+            $newApplication = $workflow->create([
+                'in_time' => '2026-10-20 09:30:00',
+                'out_time' => '2026-10-20 17:00:00',
+            ], [101], 101);
+
+            $this->assertNotSame(1, (int) $newApplication->id);
+        } finally {
+            $this->dropWorkflowTables();
+        }
+    }
+
     public function test_workflow_creates_application_and_approval_status_records_for_assigned_flows(): void
     {
         $this->createWorkflowTables();
@@ -43,8 +128,8 @@ class TenantManualAttendanceApplicationModuleTest extends TestCase
             Bus::fake();
             $workflow = app(ManualAttendanceApplicationWorkflow::class);
             $application = $workflow->create([
-                'in_time' => '2026-10-20 09:00:00',
-                'out_time' => '2026-10-20 18:00:00',
+                'in_time' => '2026-10-20T09:00',
+                'out_time' => '2026-10-20T18:00',
                 'reason' => 'Attendance correction',
             ], [101, 102], 101);
 
