@@ -79,6 +79,8 @@ class LeaveApplicationController extends Controller
         $approvalFlowIds = $approvalWorkflow->approvalFlowIds($userIds);
 
         DB::transaction(function () use ($validated, $userIds, $actorId, $approvalFlowIds, $approvalWorkflow): void {
+            $this->lockUsersForLeaveValidation($userIds);
+            $this->ensureNoActiveLeaveConflict($validated, $userIds);
             $application = LeaveApplication::query()->create($this->applicationPayload($validated, $actorId, true));
             $application->users()->sync($userIds);
             $approvalWorkflow->dispatch($application, $approvalFlowIds, (int) $actorId);
@@ -138,6 +140,8 @@ class LeaveApplicationController extends Controller
             $approvalFlowIds,
             $approvalWorkflow,
         ): void {
+            $this->lockUsersForLeaveValidation($userIds);
+            $this->ensureNoActiveLeaveConflict($validated, $userIds, $applicationId);
             $application = LeaveApplication::query()->findOrFail($applicationId);
             $application->update($this->applicationPayload($validated, $actorId, false));
             $application->users()->sync($userIds);
@@ -409,6 +413,70 @@ class LeaveApplicationController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'leave_type_id' => 'The selected leave type is not available for all selected employees.',
             ]);
+        }
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     */
+    private function lockUsersForLeaveValidation(array $userIds): void
+    {
+        User::query()
+            ->whereIn('id', array_values(array_unique($userIds)))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<int, int>  $userIds
+     */
+    private function ensureNoActiveLeaveConflict(
+        array $validated,
+        array $userIds,
+        ?int $excludeApplicationId = null,
+    ): void {
+        $activeApplications = LeaveApplication::query()
+            ->where('status', 1)
+            ->whereHas('users', static fn ($query) => $query->whereIn('users.id', $userIds))
+            ->whereHas('approval_statuses', static fn ($query) => $query->whereIn(
+                'approval_status',
+                ['pending', 'approved'],
+            ))
+            ->when(
+                $excludeApplicationId !== null,
+                static fn ($query) => $query->whereKeyNot($excludeApplicationId),
+            );
+
+        $duplicate = (clone $activeApplications)
+            ->where('leave_type_id', $validated['leave_type_id'] ?? null)
+            ->where('leave_reason_id', $validated['leave_reason_id'] ?? null)
+            ->where('reason_explanation', $validated['reason_explanation'] ?? null)
+            ->where('is_only_half', (bool) ($validated['is_only_half'] ?? false))
+            ->where('is_first_half', (bool) ($validated['is_first_half'] ?? false))
+            ->where('is_second_half', (bool) ($validated['is_second_half'] ?? false))
+            ->whereDate('from_date', Carbon::parse($validated['from_date'])->toDateString())
+            ->whereDate('to_date', Carbon::parse($validated['to_date'])->toDateString())
+            ->exists();
+
+        if ($duplicate) {
+            $this->throwLeavePolicyError(
+                'from_date',
+                'The selected employees already have a pending or approved leave application with the same leave type and details.',
+            );
+        }
+
+        $overlap = (clone $activeApplications)
+            ->whereDate('from_date', '<=', Carbon::parse($validated['to_date'])->toDateString())
+            ->whereDate('to_date', '>=', Carbon::parse($validated['from_date'])->toDateString())
+            ->exists();
+
+        if ($overlap) {
+            $this->throwLeavePolicyError(
+                'from_date',
+                'The selected date range overlaps an existing pending or approved leave application for one or more selected employees.',
+            );
         }
     }
 
