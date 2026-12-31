@@ -11,10 +11,80 @@ use App\Services\Tenant\WeekOffChangeApplicationWorkflow;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TenantWeekOffChangeApplicationModuleTest extends TestCase
 {
+    public function test_application_creation_rejects_pending_or_approved_overlapping_weekday_requests(): void
+    {
+        $this->createWorkflowTables();
+
+        try {
+            DB::table('users')->insert([
+                'id' => 101,
+                'name' => 'Employee One',
+                'code' => 'E001',
+                'week_off_change_approval_flow_id' => 10,
+            ]);
+            DB::table('approval_flows')->insert([
+                'id' => 10,
+                'approval_flow_code' => 'flow',
+                'status' => 1,
+            ]);
+            DB::table('approval_flow_details')->insert([
+                'id' => 20,
+                'level' => 1,
+                'approval_flow_id' => 10,
+            ]);
+            DB::table('week_off_change_applications')->insert([
+                'id' => 500,
+                'from_date' => '2026-10-24',
+                'is_forever' => false,
+                'to_date' => '2026-12-31',
+            ]);
+            DB::table('week_off_change_application_users')->insert([
+                'week_off_change_application_id' => 500,
+                'user_id' => 101,
+            ]);
+            DB::table('week_off_change_application_details')->insert([
+                'week_off_change_application_id' => 500,
+                'week_days' => 0,
+                'wo_type' => WOTypeEnumn::FullDay->value,
+                'first_week' => 1,
+            ]);
+            DB::table('approval_statuses')->insert([
+                'approvable_id' => 500,
+                'approvable_type' => WeekOffChangeApplication::class,
+                'approval_status' => 'pending',
+                'approval_flow_id' => 10,
+            ]);
+
+            try {
+                app(WeekOffChangeApplicationWorkflow::class)->create([
+                    'from_date' => '2026-11-01',
+                    'is_forever' => false,
+                    'to_date' => '2026-11-30',
+                    'details' => [[
+                        'week_days' => 0,
+                        'wo_type' => WOTypeEnumn::FullDay->value,
+                        'first_week' => 1,
+                        'second_week' => 0,
+                        'third_week' => 0,
+                        'fourth_week' => 0,
+                        'fifth_week' => 0,
+                    ]],
+                ], [101], 101);
+                $this->fail('Overlapping pending week-off change application should be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('from_date', $exception->errors());
+                $this->assertStringContainsString('same employee and weekday', $exception->errors()['from_date'][0]);
+            }
+        } finally {
+            $this->dropWorkflowTables();
+        }
+    }
+
     public function test_application_creation_queues_and_creates_approval_statuses_and_levels(): void
     {
         $this->createWorkflowTables();

@@ -19,6 +19,7 @@ class WeekOffChangeApplicationWorkflow
     public function create(array $payload, array $userIds, int $actorId): WeekOffChangeApplication
     {
         return DB::transaction(function () use ($payload, $userIds, $actorId): WeekOffChangeApplication {
+            $this->ensureNoOverlappingApplications($payload, $userIds);
             $flowIds = $this->approvalFlowIds($userIds);
             $details = $payload['details'];
             unset($payload['details']);
@@ -46,6 +47,7 @@ class WeekOffChangeApplicationWorkflow
     public function update(WeekOffChangeApplication $application, array $payload, array $userIds, int $actorId): void
     {
         DB::transaction(function () use ($application, $payload, $userIds, $actorId): void {
+            $this->ensureNoOverlappingApplications($payload, $userIds, (int) $application->id);
             $flowIds = $this->approvalFlowIds($userIds);
             $details = $payload['details'];
             unset($payload['details']);
@@ -61,6 +63,59 @@ class WeekOffChangeApplicationWorkflow
                 $actorId,
             )->onConnection('database_tenant')->onQueue('processing')->afterCommit();
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<int, int>  $userIds
+     */
+    private function ensureNoOverlappingApplications(
+        array $payload,
+        array $userIds,
+        ?int $exceptApplicationId = null,
+    ): void {
+        User::query()
+            ->whereIn('id', $userIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+
+        $fromDate = (string) $payload['from_date'];
+        $toDate = ($payload['is_forever'] ?? false) ? null : (string) $payload['to_date'];
+        $weekDays = collect($payload['details'])
+            ->pluck('week_days')
+            ->map(static fn (mixed $day): int => (int) $day)
+            ->unique()
+            ->values()
+            ->all();
+
+        $query = WeekOffChangeApplication::query()
+            ->where(function ($query) use ($fromDate): void {
+                $query->whereNull('to_date')
+                    ->orWhere('to_date', '>=', $fromDate);
+            })
+            ->when($toDate !== null, static fn ($query) => $query->where('from_date', '<=', $toDate))
+            ->whereHas('Users', static fn ($query) => $query->whereIn('users.id', $userIds))
+            ->whereHas(
+                'WeekOffChangeDetails',
+                static fn ($query) => $query->whereIn('week_days', $weekDays),
+            )
+            ->whereHas(
+                'approval_statuses',
+                static fn ($query) => $query
+                    ->whereNull('deleted_at')
+                    ->whereIn('approval_status', ['draft', 'pending', 'approved']),
+            );
+
+        if ($exceptApplicationId !== null) {
+            $query->where('id', '<>', $exceptApplicationId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'from_date' => 'The selected period overlaps a draft, pending or approved week-off change application for the same employee and weekday.',
+            ]);
+        }
     }
 
     /**
