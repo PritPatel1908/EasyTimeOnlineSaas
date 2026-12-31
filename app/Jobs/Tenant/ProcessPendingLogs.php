@@ -178,6 +178,7 @@ class ProcessPendingLogs implements ShouldBeUnique, ShouldQueue
 
         $log->save();
         $attCalculator->retriveAttendance();
+        $attCalculator->reconcileAutomaticShiftForCurrentPunch();
         $attCalculator->createOrUpdateInOutMuster();
         $attCalculator->syncAttendanceWorkTime();
         // if ($log->user->late_coming_rule_id != null) {

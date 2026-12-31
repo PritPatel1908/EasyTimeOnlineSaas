@@ -69,6 +69,22 @@ class InOutMusterLookupTest extends TestCase
             $table->boolean('is_locked')->default(false);
             $table->boolean('is_auto')->default(false);
             $table->json('shift')->nullable();
+            $table->unsignedBigInteger('calculated_shift')->nullable();
+            $table->boolean('is_calculated')->default(false);
+            $table->timestamps();
+        });
+        Schema::create('attendances2026', function ($table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->date('date');
+            $table->unsignedBigInteger('shift_id')->nullable();
+            $table->string('shift_code')->nullable();
+            $table->dateTime('shift_in_time')->nullable();
+            $table->dateTime('shift_out_time')->nullable();
+            $table->boolean('is_night_shift')->default(false);
+            $table->integer('late_minutes')->default(0);
+            $table->integer('early_minutes')->default(0);
+            $table->timestamps();
         });
     }
 
@@ -77,6 +93,7 @@ class InOutMusterLookupTest extends TestCase
         Schema::dropIfExists('in_out_musters2026');
         Schema::dropIfExists('shift_musters');
         Schema::dropIfExists('shifts');
+        Schema::dropIfExists('attendances2026');
         DB::purge('in_out_muster_lookup_test');
         config(['database.default' => $this->originalDefaultConnection]);
         config()->offsetUnset('database.connections.in_out_muster_lookup_test');
@@ -227,6 +244,63 @@ class InOutMusterLookupTest extends TestCase
         $this->assertSame($musterShiftId, $calculator->shift->id);
         $overridesCutoff = new \ReflectionProperty(AttCalculator::class, 'assignedShiftOverridesPunchCutoff');
         $this->assertTrue($overridesCutoff->getValue($calculator));
+    }
+
+    public function test_automatic_in_punch_overrides_stale_shift_with_punch_time_match(): void
+    {
+        $sf1Id = DB::table('shifts')->insertGetId([
+            'name' => 'Shift 1',
+            'code' => 'SF1',
+            'in_time' => '09:30:00',
+            'out_time' => '18:30:00',
+            'auto_from' => '08:31:00',
+            'auto_to' => '09:45:00',
+        ]);
+        $sf2Id = DB::table('shifts')->insertGetId([
+            'name' => 'Shift 2',
+            'code' => 'SF2',
+            'in_time' => '08:00:00',
+            'out_time' => '17:00:00',
+            'auto_from' => '07:30:00',
+            'auto_to' => '08:30:00',
+        ]);
+        DB::table('shift_musters')->insert([
+            'user_id' => 42,
+            'date' => '2026-12-31',
+            'is_locked' => false,
+            'is_auto' => true,
+            'shift' => json_encode([$sf1Id, $sf2Id]),
+        ]);
+        DB::table('attendances2026')->insert([
+            'id' => 1,
+            'user_id' => 42,
+            'date' => '2026-12-31',
+            'shift_id' => $sf2Id,
+            'shift_code' => 'SF2',
+        ]);
+
+        $log = new AttendanceLog;
+        $log->setAttribute('id', 1);
+        $log->setAttribute('datetime', Carbon::parse('2026-12-31 09:05:00'));
+        $log->setAttribute('is_out', false);
+        $log->setRelation('user', (new User)->setAttribute('id', 42)->setAttribute('shift_type', 'auto'));
+
+        $calculator = new AttCalculator($log);
+        $calculator->f_years = '2026';
+        $calculator->attendance_date = '2026-12-31';
+
+        $attendance = \App\Models\Tenant\Attendance::year('2026')->findOrFail(1);
+        (new \ReflectionProperty(AttCalculator::class, 'curatt'))->setValue($calculator, $attendance);
+        $reconcile = new \ReflectionMethod(AttCalculator::class, 'reconcileAutomaticShiftForCurrentPunch');
+        $reconcile->invoke($calculator);
+
+        $attendance->refresh();
+        $this->assertSame($sf1Id, (int) $attendance->shift_id);
+        $this->assertSame('SF1', $attendance->shift_code);
+        $this->assertSame($sf1Id, (int) DB::table('shift_musters')
+            ->where('user_id', 42)
+            ->where('date', '2026-12-31')
+            ->value('calculated_shift'));
     }
 
     public function test_fixed_in_updates_existing_muster_when_its_log_time_changes(): void

@@ -15,7 +15,6 @@ use App\Models\Tenant\User;
 use App\Models\Tenant\WeekOffMuster;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -26,13 +25,11 @@ use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
-class ReprocessAttendanceLogs implements ShouldBeUnique, ShouldQueue
+class ReprocessAttendanceLogs implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     private const CHUNK_SIZE = 100;
-
-    public int $uniqueFor = 3600;
 
     /**
      * @param  array<int, int>  $employeeIds
@@ -42,16 +39,6 @@ class ReprocessAttendanceLogs implements ShouldBeUnique, ShouldQueue
         public string $endDateTime,
         public array $employeeIds = [],
     ) {}
-
-    public function uniqueId(): string
-    {
-        return hash('sha256', json_encode([
-            tenant('id'),
-            $this->startDateTime,
-            $this->endDateTime,
-            $this->employeeIds,
-        ], JSON_THROW_ON_ERROR));
-    }
 
     public function handle(): void
     {

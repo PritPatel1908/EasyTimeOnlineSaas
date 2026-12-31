@@ -357,6 +357,78 @@ class GeneralHelper
         });
     }
 
+    public static function creditLeaveApplicationForWorkedHalf(
+        LeaveApplication $application,
+        int $userId,
+        string $date,
+        string $half,
+    ): void {
+        $half = strtolower($half);
+        if (! in_array($half, ['first', 'second'], true)) {
+            throw new InvalidArgumentException('Punch credit half must be either first or second.');
+        }
+
+        DB::transaction(static function () use ($application, $userId, $date, $half): void {
+            $account = LeaveAccount::query()
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->first();
+            if ($account === null) {
+                return;
+            }
+
+            $application->loadMissing('leave_type');
+            $leaveType = $application->leave_type;
+            if ($leaveType === null) {
+                throw new InvalidArgumentException('A leave application must have a leave type before punch credit can be applied.');
+            }
+
+            $transactionDate = Carbon::parse($date)->startOfDay();
+            if ($half === 'second') {
+                $transactionDate->addHours(12);
+            }
+
+            $remarks = sprintf(
+                'Punch credit #%s %s %s half',
+                $leaveType->code,
+                $transactionDate->toDateString(),
+                $half,
+            );
+            $year = $transactionDate->format('Y');
+            $ledger = new Transaction(year: $year);
+            $ledger->setDynamicTable($year);
+            $existing = $ledger
+                ->where('accountable_type', LeaveAccount::class)
+                ->where('accountable_id', $account->id)
+                ->where('referenceable_type', LeaveApplication::class)
+                ->where('referenceable_id', $application->id)
+                ->where('leave_type_id', $leaveType->id)
+                ->where('authable_type', User::class)
+                ->where('authable_id', $userId)
+                ->where('remarks', $remarks)
+                ->first();
+
+            self::createOrUpdateTransaction(
+                $year,
+                LeaveAccount::class,
+                (int) $account->id,
+                LeaveApplication::class,
+                (int) $application->id,
+                (int) $leaveType->id,
+                User::class,
+                $userId,
+                $existing?->trx_datetime ?? $transactionDate,
+                $userId,
+                0.5,
+                0,
+                $remarks,
+                $userId,
+                $userId,
+                false,
+            );
+        });
+    }
+
     /**
      * @param  array<int, int>  $userIds
      */

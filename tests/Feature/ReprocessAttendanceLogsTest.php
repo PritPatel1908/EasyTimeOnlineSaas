@@ -597,6 +597,17 @@ class ReprocessAttendanceLogsTest extends TestCase
         });
     }
 
+    public function test_reprocessing_the_same_range_is_not_deduplicated(): void
+    {
+        $job = new ReprocessAttendanceLogs(
+            '2026-12-31 09:00:00',
+            '2026-12-31 17:00:59',
+            [1067],
+        );
+
+        $this->assertNotInstanceOf(\Illuminate\Contracts\Queue\ShouldBeUnique::class, $job);
+    }
+
     public function test_delete_range_form_dispatches_selected_employee_and_datetime_range(): void
     {
         Bus::fake();

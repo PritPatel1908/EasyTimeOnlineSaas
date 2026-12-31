@@ -235,5 +235,30 @@ class LeaveAccountDetailBalanceTest extends TestCase
         $this->assertSame('2027', $transactionList->first()->transaction_year);
         $this->assertSame(24.0, (float) $transactionList->first()->credit);
         $this->assertSame($previousYearBalance + 24, (float) $transactionList->first()->balance);
+
+        $leaveApplication = LeaveApplication::query()->findOrFail(1);
+        GeneralHelper::creditLeaveApplicationForWorkedHalf($leaveApplication, 10, '2026-10-25', 'first');
+        GeneralHelper::creditLeaveApplicationForWorkedHalf($leaveApplication, 10, '2026-10-25', 'first');
+        GeneralHelper::creditLeaveApplicationForWorkedHalf($leaveApplication, 10, '2026-10-25', 'second');
+        GeneralHelper::creditLeaveApplicationForWorkedHalf($leaveApplication, 10, '2026-10-25', 'second');
+
+        $workedHalfCredits = DB::table('transactions2026')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 1)
+            ->where('remarks', 'like', 'Punch credit #%')
+            ->orderBy('trx_datetime')
+            ->get();
+
+        $this->assertCount(2, $workedHalfCredits);
+        $this->assertSame([0.5, 0.5], $workedHalfCredits->pluck('credit')->map(static fn (mixed $credit): float => (float) $credit)->all());
+
+        GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);
+        GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);
+
+        $this->assertSame(2, DB::table('transactions2026')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 1)
+            ->where('remarks', 'like', 'Punch credit #%')
+            ->count());
     }
 }

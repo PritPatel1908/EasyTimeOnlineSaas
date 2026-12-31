@@ -2,6 +2,7 @@
 
 namespace App\Attendance;
 
+use App\Helpers\GeneralHelper;
 use App\Models\Tenant\Attendance;
 use App\Models\Tenant\AttendanceLog;
 use App\Models\Tenant\Category;
@@ -629,6 +630,37 @@ class AttCalculator
         $this->debug('Punch falls within the previous attendance shift cutoff window for '.$cutoffShift['date'].'; continuing that attendance');
     }
 
+    public function reconcileAutomaticShiftForCurrentPunch(): void
+    {
+        if ($this->curatt === null) {
+            return;
+        }
+
+        $this->retriveAssignedShift();
+
+        if (
+            $this->shift === null
+            || $this->attendance_date !== $this->log->datetime->toDateString()
+            || $this->curatt->date?->toDateString() !== $this->attendance_date
+        ) {
+            return;
+        }
+
+        if ((int) $this->curatt->shift_id !== (int) $this->shift->id) {
+            $this->applyCurrentShiftToAttendance();
+            $this->curatt->save();
+            $this->debug('Overrode stale attendance shift with automatic punch-time match '.$this->shift->code);
+        }
+
+        ShiftMuster::where('user_id', $this->log->user->id)
+            ->where('is_locked', false)
+            ->where('date', $this->log->datetime->toDateString())
+            ->update([
+                'calculated_shift' => $this->shift->id,
+                'is_calculated' => true,
+            ]);
+    }
+
     private function keepAttendanceDateAfterShiftAssignment(): void
     {
         if (
@@ -767,6 +799,14 @@ class AttCalculator
         if ($this->curatt == null) {
             $this->f_years = (is_array($this->f_years)) ? $this->f_years['cur'] : $this->f_years;
             $this->curatt = $this->queryCrrAttendance($this->f_years);
+        }
+
+        if (
+            ! $this->log->is_out
+            && $this->log->user?->shift_type === 'auto'
+            && $this->curatt?->date?->toDateString() === $this->log->datetime->toDateString()
+        ) {
+            $this->reconcileAutomaticShiftForCurrentPunch();
         }
 
         if ($this->log->is_out) {
@@ -1495,6 +1535,31 @@ class AttCalculator
                 : $leaveCode.'A';
         }
 
+        if (
+            ! $application->is_only_half
+            && ! $application->is_second_half
+            && ! $application->is_first_half
+            && $application->from_date->toDateString() <= $date
+            && $application->to_date->toDateString() >= $date
+        ) {
+            $firstHalfWorked = $this->workHalfIsComplete('second');
+            $secondHalfWorked = $this->workHalfIsComplete('first');
+
+            if ($firstHalfWorked && $secondHalfWorked) {
+                return 'PP';
+            }
+
+            if ($firstHalfWorked) {
+                return 'P'.$leaveCode;
+            }
+
+            if ($secondHalfWorked) {
+                return $leaveCode.'P';
+            }
+
+            return $leaveCode;
+        }
+
         return null;
     }
 
@@ -1518,8 +1583,45 @@ class AttCalculator
         $statusMaster = StatusMaster::where('code', $statusCode)->firstOrFail();
         $this->curatt->status_master_id = $statusMaster->id;
         $this->curatt->save();
-        $this->updateStatusMuster($statusCode, 0.5);
-        $this->debug('Resolved approved half-leave status as '.$statusCode.' from worked shift-half time');
+        $dayCount = in_array($statusCode, ['P'.$application->leave_type->code, $application->leave_type->code.'P'], true)
+            ? 0.5
+            : ($statusCode === 'PP' ? 1.0 : 1.0);
+        $this->updateStatusMuster($statusCode, $dayCount);
+
+        if (
+            ! $application->is_only_half
+            && ! $application->is_second_half
+            && ! $application->is_first_half
+        ) {
+            $this->syncFullLeavePunchCredit($application, $date);
+        }
+
+        $this->debug('Resolved approved leave status as '.$statusCode.' from worked shift-half time');
+    }
+
+    private function syncFullLeavePunchCredit(LeaveApplication $application, string $date): void
+    {
+        if ($this->log->user === null) {
+            return;
+        }
+
+        if ($this->workHalfIsComplete('second')) {
+            GeneralHelper::creditLeaveApplicationForWorkedHalf(
+                $application,
+                (int) $this->log->user->id,
+                $date,
+                'first',
+            );
+        }
+
+        if ($this->workHalfIsComplete('first')) {
+            GeneralHelper::creditLeaveApplicationForWorkedHalf(
+                $application,
+                (int) $this->log->user->id,
+                $date,
+                'second',
+            );
+        }
     }
 
     private function workHalfIsComplete(string $offHalf): bool
