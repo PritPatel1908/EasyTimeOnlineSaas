@@ -251,6 +251,13 @@ class LeaveAccountDetailBalanceTest extends TestCase
 
         $this->assertCount(2, $workedHalfCredits);
         $this->assertSame([0.5, 0.5], $workedHalfCredits->pluck('credit')->map(static fn (mixed $credit): float => (float) $credit)->all());
+        $this->assertTrue(
+            $workedHalfCredits->every(
+                static fn (object $transaction): bool => Carbon::parse($transaction->trx_datetime)->format('Y-m-d')
+                    === '2026-10-25'
+                    && Carbon::parse($transaction->trx_datetime)->format('H:i:s') !== '00:00:00'
+            ),
+        );
 
         GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);
         GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);

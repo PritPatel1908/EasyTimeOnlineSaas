@@ -73,9 +73,9 @@ class LeaveAccountDetailController extends Controller
                 'trx_datetime',
                 'remarks',
             ])
-            ->orderByDesc('trx_datetime')
             ->orderByDesc('transaction_year')
-            ->orderByDesc('id');
+            ->orderByDesc('id')
+            ->orderByDesc('trx_datetime');
 
         $transactions = $this->paginateClientSide($transactions);
         $accountIds = $transactions->getCollection()->pluck('leave_account_id')->filter()->unique();

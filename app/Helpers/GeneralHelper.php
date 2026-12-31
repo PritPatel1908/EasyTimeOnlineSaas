@@ -383,9 +383,9 @@ class GeneralHelper
                 throw new InvalidArgumentException('A leave application must have a leave type before punch credit can be applied.');
             }
 
-            $transactionDate = Carbon::parse($date)->startOfDay();
+            $transactionDate = Carbon::parse($date)->setTimeFrom(Carbon::now());
             if ($half === 'second') {
-                $transactionDate->addHours(12);
+                $transactionDate->addSecond();
             }
 
             $remarks = sprintf(
@@ -417,7 +417,7 @@ class GeneralHelper
                 (int) $leaveType->id,
                 User::class,
                 $userId,
-                $existing?->trx_datetime ?? $transactionDate,
+                $transactionDate,
                 $userId,
                 0.5,
                 0,
