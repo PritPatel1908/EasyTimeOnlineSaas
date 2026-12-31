@@ -25,8 +25,19 @@ final class CategoryRequestRules
             $fields[$field] = ['nullable', 'integer', 'min:0'];
         }
         foreach (['extra_maximum_hours_of_short_leaves', 'extra_maximum_hours_of_short_leaves_allowed_per_application'] as $field) {
-            $fields[$field] = ['nullable', 'numeric', 'min:0'];
+            $fields[$field] = [
+                'required_if:add_extra_limit_for_female_employees,1',
+                'nullable',
+                'numeric',
+                'min:0',
+            ];
         }
+        $fields['extra_maximum_occurrence_of_short_leave_in_a_month'] = [
+            'required_if:add_extra_limit_for_female_employees,1',
+            'nullable',
+            'integer',
+            'min:0',
+        ];
         $fields['canteen_break_limit'] = ['nullable', 'string', 'max:255'];
         $fields['fix_work_hours_value'] = [
             'exclude_unless:fix_work_hours,1',

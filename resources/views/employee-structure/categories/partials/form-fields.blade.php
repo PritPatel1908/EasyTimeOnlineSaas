@@ -60,7 +60,13 @@ document.addEventListener('DOMContentLoaded', function () {
 	function updateShortLeaveFields() {
 		if (backdatedShortLeaveLimitField) backdatedShortLeaveLimitField.classList.toggle('d-none', !allowBackdatedShortLeave?.checked);
 		if (advancedShortLeaveLimitField) advancedShortLeaveLimitField.classList.toggle('d-none', !allowAdvancedShortLeave?.checked);
-		if (femaleShortLeaveExtraFields) femaleShortLeaveExtraFields.classList.toggle('d-none', !addFemaleExtraLimit?.checked);
+		if (femaleShortLeaveExtraFields) {
+			const enabled = addFemaleExtraLimit?.checked ?? false;
+			femaleShortLeaveExtraFields.classList.toggle('d-none', !enabled);
+			femaleShortLeaveExtraFields.querySelectorAll('input').forEach(function (field) {
+				field.required = enabled;
+			});
+		}
 	}
 
 	eligibleForCoff?.addEventListener('change', updateCoffFields);

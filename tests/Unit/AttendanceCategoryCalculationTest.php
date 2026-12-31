@@ -230,6 +230,23 @@ class AttendanceCategoryCalculationTest extends TestCase
         $this->assertFalse($invalid->passes());
     }
 
+    public function test_female_short_leave_extra_limit_fields_are_required_when_enabled(): void
+    {
+        $rules = CategoryRequestRules::rules();
+        $validator = Validator::make([
+            'add_extra_limit_for_female_employees' => '1',
+        ], array_intersect_key($rules, array_flip([
+            'extra_maximum_hours_of_short_leaves',
+            'extra_maximum_hours_of_short_leaves_allowed_per_application',
+            'extra_maximum_occurrence_of_short_leave_in_a_month',
+        ])));
+
+        $this->assertFalse($validator->passes());
+        $this->assertArrayHasKey('extra_maximum_hours_of_short_leaves', $validator->errors()->toArray());
+        $this->assertArrayHasKey('extra_maximum_hours_of_short_leaves_allowed_per_application', $validator->errors()->toArray());
+        $this->assertArrayHasKey('extra_maximum_occurrence_of_short_leave_in_a_month', $validator->errors()->toArray());
+    }
+
     public function test_break_punches_override_the_scheduled_break_duration(): void
     {
         $category = $this->category(['ignore_break_in_attendance' => true]);

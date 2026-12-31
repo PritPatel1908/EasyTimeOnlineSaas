@@ -177,11 +177,7 @@
         var isValidating = false;
         var dateCheckPending = false;
         var lastCheckedSignature = null;
-        var liveStatus = document.createElement('div');
-        liveStatus.className = 'small mb-2';
-        liveStatus.setAttribute('role', 'status');
-        liveStatus.setAttribute('aria-live', 'polite');
-        form.querySelector('.card-body').prepend(liveStatus);
+        var lastAlertSignature = null;
 
         function updateFields() {
             var isBreak = type.value === '3';
@@ -315,8 +311,24 @@
                 if (input) input.classList.toggle('is-invalid', messages.length > 0);
             });
             var hasErrors = Object.keys(liveErrors).length > 0;
-            liveStatus.className = hasErrors ? 'small mb-2 text-danger' : 'small mb-2 text-success';
-            liveStatus.textContent = hasErrors ? 'Please correct the highlighted fields.' : 'Short leave details are valid.';
+            if (hasErrors) {
+                var signature = formSignature() + JSON.stringify(liveErrors);
+                if (signature !== lastAlertSignature && typeof window.Swal?.fire === 'function') {
+                    var messages = Object.values(liveErrors).flat();
+                    window.Swal.fire({
+                        toast: true,
+                        position: 'top',
+                        icon: 'error',
+                        title: messages[0] || 'Please correct the short leave application details.',
+                        showConfirmButton: false,
+                        timer: 4000,
+                        timerProgressBar: true
+                    });
+                    lastAlertSignature = signature;
+                }
+            } else {
+                lastAlertSignature = null;
+            }
             updateFields();
         }
 
@@ -324,8 +336,6 @@
             renderLiveErrors({});
             dateCheckPending = false;
             updateFields();
-            liveStatus.textContent = '';
-            liveStatus.className = 'small mb-2';
             lastCheckedSignature = null;
         }
 
@@ -348,9 +358,6 @@
                 if (feedback) feedback.textContent = '';
                 if (input) input.classList.remove('is-invalid');
             });
-            liveStatus.className = 'small mb-2 text-muted';
-            liveStatus.textContent = 'Checking short leave rules…';
-
             try {
                 var body = new FormData(form);
                 body.delete('_method');
@@ -378,8 +385,17 @@
             } catch (error) {
                 if (error.name !== 'AbortError') {
                     liveErrors = { live: [error.message || 'Live validation is temporarily unavailable.'] };
-                    liveStatus.className = 'small mb-2 text-danger';
-                    liveStatus.textContent = liveErrors.live[0];
+                    if (typeof window.Swal?.fire === 'function') {
+                        window.Swal.fire({
+                            toast: true,
+                            position: 'top',
+                            icon: 'error',
+                            title: liveErrors.live[0],
+                            showConfirmButton: false,
+                            timer: 4000,
+                            timerProgressBar: true
+                        });
+                    }
                 }
             } finally {
                 if (activeRequest === controller) {
@@ -407,8 +423,6 @@
                 if (feedback) feedback.textContent = '';
                 if (input) input.classList.remove('is-invalid');
             });
-            liveStatus.className = 'small mb-2 text-muted';
-            liveStatus.textContent = dateOnly ? 'Checking date and monthly limits…' : '';
             updateFields();
             validationTimer = window.setTimeout(function () { validateLive(Boolean(dateOnly)); }, 350);
         }
@@ -427,13 +441,13 @@
             }
         });
         [minutesInput, fromInput, toInput].forEach(function (input) {
-            input.addEventListener('input', scheduleLiveValidation);
+            input.addEventListener('input', function () {
+                scheduleLiveValidation(false);
+            });
         });
         form.addEventListener('submit', function (event) {
             if (validationTimer || isValidating) {
                 event.preventDefault();
-                liveStatus.className = 'small mb-2 text-muted';
-                liveStatus.textContent = 'Please wait while short leave rules are checked.';
                 return;
             }
             if (Object.keys(liveErrors).length > 0 && lastCheckedSignature === formSignature()) {
