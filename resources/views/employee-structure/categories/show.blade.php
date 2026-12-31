@@ -180,10 +180,25 @@
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Max Short Leave Minutes Per Month</small>{{ $category->max_short_leave_minutes_per_month ?? '-' }}</div>
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Max Short Leave Minutes Per Application</small>{{ $category->max_short_leave_minutes_per_application ?? '-' }}</div>
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Max Occurrence Of Short Leave In Month</small>{{ $category->max_occurance_of_short_leave_in_month ?? '-' }}</div>
-                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Advance Short Leave Application</small>{{ $category->advance_short_leave_application ?? '-' }}</div>
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Leave Type</small>{{ $leaveTypeNames }}</div>
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Min Avail</small>{{ $category->min_avail ?? '-' }}</div>
                     <div class="col-md-4 mb-3"><small class="text-muted d-block">Max Avail</small>{{ $category->max_avail ?? '-' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0">Short Leave Configuration</h5></div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Allow Backdated Short Leave</small>{{ $category->allow_backdated_short_leave ? 'Yes' : 'No' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Backdated Day Limit</small>{{ $category->backdated_short_leave_day_limit ?? '-' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Allow Advanced Short Leave</small>{{ $category->allow_advanced_short_leave ? 'Yes' : 'No' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Advance Day Limit</small>{{ $category->advance_short_leave_application ?? '-' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Add Extra Limit For Female Employees</small>{{ $category->add_extra_limit_for_female_employees ? 'Yes' : 'No' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Extra Maximum Hours Of Short Leaves</small>{{ $category->extra_maximum_hours_of_short_leaves ?? '-' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Extra Maximum Hours Allowed Per Application</small>{{ $category->extra_maximum_hours_of_short_leaves_allowed_per_application ?? '-' }}</div>
+                    <div class="col-md-4 mb-3"><small class="text-muted d-block">Extra Maximum Occurrence In A Month</small>{{ $category->extra_maximum_occurrence_of_short_leave_in_a_month ?? '-' }}</div>
                 </div>
             </div>
         </div>

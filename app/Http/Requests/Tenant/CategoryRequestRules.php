@@ -18,11 +18,14 @@ final class CategoryRequestRules
             'location_id' => ['nullable', 'array'],
             'location_id.*' => ['integer', 'exists:locations,id'],
         ];
-        foreach (['is_week_off_paid', 'is_holiday_paid', 'single_punch_allowed_present', 'single_punch_allowed_half_day', 'need_approval_for_overtime', 'regular_ot_on_wo', 'bypass_timing_rule', 'ignore_before_after_shift_punch', 'fix_work_hours', 'fix_work_hours_as_per_shift', 'ignore_break_in_attendance', 'reset_halfday_rule_cycle', 'give_double_ot_in_public_holiday', 'give_double_coff_in_public_holiday', 'is_eligible_for_c_off', 'allow_halfday_c_off', 'allow_backdated_leave'] as $field) {
+        foreach (['is_week_off_paid', 'is_holiday_paid', 'single_punch_allowed_present', 'single_punch_allowed_half_day', 'need_approval_for_overtime', 'regular_ot_on_wo', 'bypass_timing_rule', 'ignore_before_after_shift_punch', 'fix_work_hours', 'fix_work_hours_as_per_shift', 'ignore_break_in_attendance', 'reset_halfday_rule_cycle', 'give_double_ot_in_public_holiday', 'give_double_coff_in_public_holiday', 'is_eligible_for_c_off', 'allow_halfday_c_off', 'allow_backdated_leave', 'allow_backdated_short_leave', 'allow_advanced_short_leave', 'add_extra_limit_for_female_employees'] as $field) {
             $fields[$field] = ['nullable', 'boolean'];
         }
-        foreach (['max_short_leave_minutes_per_month', 'max_short_leave_minutes_per_application', 'max_occurance_of_short_leave_in_month', 'advance_short_leave_application', 'c_off_lapse_in_days', 'backdated_day_limit', 'advance_day_limit', 'maximum_accumulation', 'maximum_request_in_a_month', 'maximum_request_in_a_year'] as $field) {
+        foreach (['max_short_leave_minutes_per_month', 'max_short_leave_minutes_per_application', 'max_occurance_of_short_leave_in_month', 'advance_short_leave_application', 'backdated_short_leave_day_limit', 'extra_maximum_occurrence_of_short_leave_in_a_month', 'c_off_lapse_in_days', 'backdated_day_limit', 'advance_day_limit', 'maximum_accumulation', 'maximum_request_in_a_month', 'maximum_request_in_a_year'] as $field) {
             $fields[$field] = ['nullable', 'integer', 'min:0'];
+        }
+        foreach (['extra_maximum_hours_of_short_leaves', 'extra_maximum_hours_of_short_leaves_allowed_per_application'] as $field) {
+            $fields[$field] = ['nullable', 'numeric', 'min:0'];
         }
         $fields['canteen_break_limit'] = ['nullable', 'string', 'max:255'];
         $fields['fix_work_hours_value'] = [

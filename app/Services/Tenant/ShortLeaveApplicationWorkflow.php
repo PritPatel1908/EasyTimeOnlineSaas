@@ -207,10 +207,45 @@ class ShortLeaveApplicationWorkflow
 
         $employeeName = $user->code !== null ? 'Employee '.$user->code : 'Employee #'.$user->id;
         $date = Carbon::parse((string) $payload['date'])->startOfDay();
+        $today = today()->startOfDay();
+        $isFemale = strtolower(trim((string) $user->gender)) === 'female';
+        $hasFemaleExtraLimit = $isFemale
+            && (bool) $category->add_extra_limit_for_female_employees;
+
+        if ($date->lessThan($today)) {
+            if (! (bool) $category->allow_backdated_short_leave) {
+                throw ValidationException::withMessages([
+                    'date' => $employeeName.' cannot apply for backdated short leave.',
+                ]);
+            }
+
+            $backdatedLimit = (int) ($category->backdated_short_leave_day_limit ?? 0);
+            if ($backdatedLimit > 0 && $date->lessThan($today->copy()->subDays($backdatedLimit))) {
+                throw ValidationException::withMessages([
+                    'date' => $employeeName.' exceeds the backdated short leave limit of '.$backdatedLimit.' day(s).',
+                ]);
+            }
+        }
+
         $advanceDays = $category->advance_short_leave_application;
         if (
-            $advanceDays !== null
-            && $date->greaterThan(today()->addDays((int) $advanceDays)->startOfDay())
+            (bool) $category->allow_advanced_short_leave
+            && $advanceDays !== null
+            && $date->greaterThan($today->copy()->addDays((int) $advanceDays)->startOfDay())
+        ) {
+            throw ValidationException::withMessages([
+                'date' => $employeeName.' exceeds the category advance short leave limit of '.$advanceDays.' day(s).',
+            ]);
+        }
+
+        /*
+         * Backward compatibility: existing records with an advanced limit remain
+         * enabled until the migration adds the new switch default.
+         */
+        if (
+            $category->getAttribute('allow_advanced_short_leave') === null
+             && $advanceDays !== null
+            && $date->greaterThan($today->copy()->addDays((int) $advanceDays)->startOfDay())
         ) {
             throw ValidationException::withMessages([
                 'date' => $employeeName.' exceeds the category advance short leave limit of '.$advanceDays.' day(s).',
@@ -232,6 +267,9 @@ class ShortLeaveApplicationWorkflow
 
         $requestMinutes = (int) ($payload['minutes'] ?? 0);
         $maxPerApplication = (int) ($category->max_short_leave_minutes_per_application ?? 0);
+        if ($hasFemaleExtraLimit) {
+            $maxPerApplication += (int) round((float) $category->extra_maximum_hours_of_short_leaves_allowed_per_application * 60);
+        }
         if ($maxPerApplication > 0 && $requestMinutes > $maxPerApplication) {
             throw ValidationException::withMessages([
                 'minutes' => $employeeName.' cannot exceed '.$maxPerApplication.' short leave minutes per application.',
@@ -239,6 +277,9 @@ class ShortLeaveApplicationWorkflow
         }
 
         $maxOccurrences = (int) ($category->max_occurance_of_short_leave_in_month ?? 0);
+        if ($hasFemaleExtraLimit) {
+            $maxOccurrences += (int) ($category->extra_maximum_occurrence_of_short_leave_in_a_month ?? 0);
+        }
         if ($maxOccurrences > 0 && $monthApplications->count() >= $maxOccurrences) {
             throw ValidationException::withMessages([
                 'date' => $employeeName.' has reached the maximum of '.$maxOccurrences.' short leave application(s) for this month.',
@@ -250,6 +291,9 @@ class ShortLeaveApplicationWorkflow
         }
 
         $maxMonthlyMinutes = (int) ($category->max_short_leave_minutes_per_month ?? 0);
+        if ($hasFemaleExtraLimit) {
+            $maxMonthlyMinutes += (int) round((float) $category->extra_maximum_hours_of_short_leaves * 60);
+        }
         if ($maxMonthlyMinutes > 0) {
             $usedMinutes = $monthApplications->sum(
                 static fn (ShortLeaveApplication $application): int => $application->creditMinutes(),
