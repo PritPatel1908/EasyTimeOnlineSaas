@@ -82,8 +82,11 @@ class AfterUserImportProcessor
                 if ($user->week_off_change_id) {
                     $weekOffChange = WeekOffChange::whereKey($user->week_off_change_id)->first();
                     if ($weekOffChange) {
+                        $this->syncWeekOffChangeDetails($user, $weekOffChange);
                         $this->syncWeekOffMustersToChange($user, $weekOffChange);
                     }
+                } else {
+                    $this->createWeekOffMuster($user);
                 }
 
                 $this->processUserStatusMuster($user, $joinDate);
@@ -455,6 +458,24 @@ class AfterUserImportProcessor
         $user->save();
 
         $this->syncWeekOffMustersToChange($user, $week_off_change);
+    }
+
+    private function syncWeekOffChangeDetails(User $user, WeekOffChange $weekOffChange): void
+    {
+        $weekOffChange->WeekOffChangeDetails()->delete();
+
+        foreach ($user->user_week_offs as $userWeekOff) {
+            $weekOffChange->WeekOffChangeDetails()->create([
+                'week_off_change_id' => $weekOffChange->id,
+                'week_days' => $userWeekOff->week_days,
+                'wo_type' => $userWeekOff->wo_type,
+                'first_week' => $userWeekOff->first_week,
+                'second_week' => $userWeekOff->second_week,
+                'third_week' => $userWeekOff->third_week,
+                'fourth_week' => $userWeekOff->fourth_week,
+                'fifth_week' => $userWeekOff->fifth_week,
+            ]);
+        }
     }
 
     private function syncWeekOffMustersToChange(User $user, WeekOffChange $week_off_change): void

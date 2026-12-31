@@ -162,7 +162,14 @@ class EmployeeController extends Controller
             $this->saveAddress($employee, $validated);
             $this->saveEducationAndExperience($employee, $validated);
             $this->saveFamilyDetails($employee, $validated);
+            $this->saveWeekOffs($employee, $validated);
         });
+
+        AfterImportUser::dispatch([$employee->code])
+            ->onConnection('database_tenant')
+            ->onQueue('processing')
+            ->afterCommit();
+
         return redirect(url(self::INDEX_URL))->with('success', 'Employee updated successfully.');
     }
 

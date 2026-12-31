@@ -322,16 +322,14 @@
                     <div class="step-icon"><i class="fas fa-sitemap"></i></div>
                 </a>
             </li>
-            @if (!$employee)
-                <li class="nav-item flex-fill" role="presentation">
-                    <a class="nav-link rounded mx-auto d-flex align-items-center justify-content-center"
-                        href="#employee-step-12" id="employee-step-12-tab" data-bs-toggle="tab" role="tab"
-                        aria-controls="employee-step-12" aria-label="Week Off Details" title="Week Off Details"
-                        aria-selected="false">
-                        <div class="step-icon"><i class="fas fa-calendar-minus"></i></div>
-                    </a>
-                </li>
-            @endif
+            <li class="nav-item flex-fill" role="presentation">
+                <a class="nav-link rounded mx-auto d-flex align-items-center justify-content-center"
+                    href="#employee-step-12" id="employee-step-12-tab" data-bs-toggle="tab" role="tab"
+                    aria-controls="employee-step-12" aria-label="Week Off Details" title="Week Off Details"
+                    aria-selected="false">
+                    <div class="step-icon"><i class="fas fa-calendar-minus"></i></div>
+                </a>
+            </li>
             <li class="nav-item flex-fill" role="presentation">
                 <a class="nav-link rounded mx-auto d-flex align-items-center justify-content-center"
                     href="#employee-step-7" id="employee-step-7-tab" data-bs-toggle="tab" role="tab"
@@ -577,8 +575,7 @@
                 </div>
             </div>
 
-            @if (!$employee)
-                <div class="tab-pane fade" id="employee-step-12" role="tabpanel" aria-labelledby="employee-step-12-tab">
+            <div class="tab-pane fade" id="employee-step-12" role="tabpanel" aria-labelledby="employee-step-12-tab">
                 <div class="card mb-4">
                     <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div>
@@ -683,8 +680,6 @@
                     <button type="button" class="btn btn-primary next">Next</button>
                 </div>
             </div>
-            @endif
-
             <div class="tab-pane fade" id="employee-step-7" role="tabpanel" aria-labelledby="employee-step-7-tab">
                 @foreach ($timingRuleGroups as $groupLabel => $fields)
                     <div class="card mb-4">
