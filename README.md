@@ -88,6 +88,9 @@ The Windows setup registers Laravel's web server and central/tenant queue
 workers as services. Follow the
 [Windows Laravel service guide](./WINDOWS_LARAVEL_SERVICE_SETUP.md).
 
+For production web hosting with IIS and PHP FastCGI, use the IIS deployment
+guide: [Windows IIS and PHP FastCGI setup](./WINDOWS_IIS_FASTCGI_SETUP.md).
+
 ## Queue
 
 # Central jobs
