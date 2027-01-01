@@ -47,6 +47,14 @@ class LeaveAttendanceWriterTest extends TestCase
         $writer = app(LeaveAttendanceWriter::class);
 
         $writer->createForApprovedApplication($application);
+
+        DB::table('attendances2026')
+            ->whereDate('date', '2026-12-31')
+            ->update(['is_absent' => true]);
+        DB::table('attendances2027')
+            ->whereDate('date', '2027-01-01')
+            ->update(['is_absent' => true]);
+
         $writer->createForApprovedApplication($application);
 
         $firstDay = DB::table('attendances2026')->whereDate('date', '2026-12-31')->first();
@@ -54,6 +62,7 @@ class LeaveAttendanceWriterTest extends TestCase
 
         $this->assertNotNull($firstDay);
         $this->assertSame(1, (int) $firstDay->status_master_id);
+        $this->assertFalse((bool) $firstDay->is_absent);
         foreach ([
             'location_id',
             'company_id',
@@ -67,6 +76,7 @@ class LeaveAttendanceWriterTest extends TestCase
         $this->assertNull($firstDay->shift_id);
         $this->assertNotNull($lastDay);
         $this->assertSame(2, (int) $lastDay->status_master_id);
+        $this->assertFalse((bool) $lastDay->is_absent);
         $this->assertSame(1, DB::table('attendances2026')->count());
         $this->assertSame(1, DB::table('attendances2027')->count());
     }

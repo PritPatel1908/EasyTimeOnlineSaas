@@ -259,6 +259,7 @@ class LeaveAccountDetailBalanceTest extends TestCase
             ),
         );
 
+        Carbon::setTestNow('2027-01-01 10:00:00');
         GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);
         GeneralHelper::reverseLeaveApplicationBalance($leaveApplication, [10], 10);
 
@@ -267,5 +268,44 @@ class LeaveAccountDetailBalanceTest extends TestCase
             ->where('referenceable_id', 1)
             ->where('remarks', 'like', 'Punch credit #%')
             ->count());
+
+        $originalDebit = DB::table('transactions2026')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 1)
+            ->where('remarks', 'Leave debit')
+            ->first();
+        $reversal = DB::table('transactions2027')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 1)
+            ->where('remarks', 'Reversed debit for leave application #1')
+            ->first();
+
+        $this->assertNotNull($originalDebit);
+        $this->assertSame(6.0, (float) $originalDebit->debit);
+        $this->assertSame(0.0, (float) $originalDebit->credit);
+        $this->assertNotNull($reversal);
+        $this->assertSame(6.0, (float) $reversal->credit);
+        $this->assertSame(0.0, (float) $reversal->debit);
+        $this->assertSame(1, DB::table('transactions2027')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 1)
+            ->where('remarks', 'Reversed debit for leave application #1')
+            ->count());
+
+        DB::table('leave_applications')->insert([
+            'id' => 2,
+            'leave_type_id' => 3,
+            'created_at' => '2027-01-01 11:00:01',
+            'updated_at' => '2027-01-01 11:00:01',
+        ]);
+        $applicationWithoutDebit = LeaveApplication::query()->findOrFail(2);
+        GeneralHelper::reverseLeaveApplicationBalance($applicationWithoutDebit, [10], 10);
+
+        $this->assertSame(0, DB::table('transactions2027')
+            ->where('referenceable_type', LeaveApplication::class)
+            ->where('referenceable_id', 2)
+            ->count());
+
+        Carbon::setTestNow();
     }
 }

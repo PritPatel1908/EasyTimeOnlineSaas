@@ -48,9 +48,13 @@ class LeaveAttendanceWriter
                         'user_id' => $user->id,
                         'date' => $date->toDateString(),
                         'status_master_id' => $status->id,
+                        'is_absent' => false,
                     ]);
                 } else {
-                    $existingAttendance->update(['status_master_id' => $status->id]);
+                    $existingAttendance->update([
+                        'status_master_id' => $status->id,
+                        'is_absent' => false,
+                    ]);
                 }
             }
         }

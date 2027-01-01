@@ -472,18 +472,61 @@ class GeneralHelper
                 ->where('authable_id', $user->id)
                 ->get();
 
+            $leaveTypeIds = $applicationTransactions
+                ->pluck('leave_type_id')
+                ->filter()
+                ->map(static fn (mixed $leaveTypeId): int => (int) $leaveTypeId)
+                ->unique()
+                ->values();
+
             foreach ($applicationTransactions as $applicationTransaction) {
                 if ($reverse && (float) $applicationTransaction->debit <= 0) {
                     continue;
                 }
 
-                $applicationTransaction->credit = $reverse
-                    ? (float) $applicationTransaction->debit
-                    : 0;
+                if ($reverse) {
+                    $reversalYear = Carbon::now()->format('Y');
+                    $reversalRemarks = 'Reversed debit for leave application #'.$application->id;
+                    $reversalLedger = new Transaction(year: $reversalYear);
+                    $reversalLedger->setDynamicTable($reversalYear);
+                    $existingReversal = $reversalLedger
+                        ->where('accountable_type', LeaveAccount::class)
+                        ->where('accountable_id', $account->id)
+                        ->where('referenceable_type', LeaveApplication::class)
+                        ->where('referenceable_id', $application->id)
+                        ->where('leave_type_id', $applicationTransaction->leave_type_id)
+                        ->where('authable_type', User::class)
+                        ->where('authable_id', $user->id)
+                        ->where('remarks', $reversalRemarks)
+                        ->exists();
+                    if ($existingReversal) {
+                        continue;
+                    }
+
+                    self::createOrUpdateTransaction(
+                        $reversalYear,
+                        LeaveAccount::class,
+                        (int) $account->id,
+                        LeaveApplication::class,
+                        (int) $application->id,
+                        (int) $applicationTransaction->leave_type_id,
+                        User::class,
+                        (int) $user->id,
+                        Carbon::now(),
+                        $actorId,
+                        (float) $applicationTransaction->debit,
+                        0,
+                        $reversalRemarks,
+                        $actorId,
+                        $actorId,
+                        false,
+                    );
+
+                    continue;
+                }
+
                 $applicationTransaction->debit = 0;
-                $applicationTransaction->remarks = $reverse
-                    ? 'Reversed debit for leave application #'.$application->id
-                    : 'Reset leave debit for application #'.$application->id;
+                $applicationTransaction->remarks = 'Reset leave debit for application #'.$application->id;
                 $applicationTransaction->updated_by = $actorId;
                 $applicationTransaction->save();
 
@@ -518,7 +561,101 @@ class GeneralHelper
                     );
                 }
             }
+
+            foreach ($leaveTypeIds as $leaveTypeId) {
+                self::recalculateLeaveLedgerFromYear(
+                    $account,
+                    $leaveTypeId,
+                    (int) $user->id,
+                    $year,
+                );
+            }
         }
+    }
+
+    private static function recalculateLeaveLedgerFromYear(
+        LeaveAccount $account,
+        int $leaveTypeId,
+        int $userId,
+        string $startingYear,
+    ): void {
+        $transactionYears = collect(Schema::getTableListing(null, false))
+            ->map(static function (string $table): ?int {
+                if (preg_match('/\Atransactions(\d{4})\z/', $table, $matches) !== 1) {
+                    return null;
+                }
+
+                return (int) $matches[1];
+            })
+            ->filter(static fn (?int $year): bool => $year !== null && (string) $year >= $startingYear)
+            ->sort()
+            ->values();
+
+        $previousYearBalance = self::getPreviousYearBalance(
+            $startingYear,
+            LeaveAccount::class,
+            (int) $account->id,
+            $leaveTypeId,
+            User::class,
+            $userId,
+        );
+
+        foreach ($transactionYears as $year) {
+            $ledger = new Transaction(year: (string) $year);
+            $ledger->setDynamicTable((string) $year);
+            $transactions = $ledger
+                ->where('accountable_type', LeaveAccount::class)
+                ->where('accountable_id', $account->id)
+                ->where('leave_type_id', $leaveTypeId)
+                ->where('authable_type', User::class)
+                ->where('authable_id', $userId)
+                ->orderBy('trx_datetime')
+                ->orderBy('id')
+                ->get();
+
+            $runningBalance = $previousYearBalance;
+            foreach ($transactions as $transaction) {
+                $transaction->opening_balance = $runningBalance;
+                $transaction->balance = $runningBalance
+                    + (float) $transaction->credit
+                    - (float) $transaction->debit;
+                $transaction->save();
+                $runningBalance = (float) $transaction->balance;
+            }
+
+            $previousYearBalance = $runningBalance;
+            self::syncLeaveAccountDetails(
+                $account,
+                (string) $year,
+                $leaveTypeId,
+            );
+        }
+    }
+
+    private static function getPreviousYearBalance(
+        string $year,
+        string $accountableType,
+        int $accountableId,
+        int $leaveTypeId,
+        string $authableType,
+        int $authableId,
+    ): float {
+        $previousYear = (string) ((int) $year - 1);
+        if (! Schema::hasTable('transactions'.$previousYear)) {
+            return 0.0;
+        }
+
+        $previousTransaction = (new Transaction(year: $previousYear))
+            ->where('accountable_type', $accountableType)
+            ->where('accountable_id', $accountableId)
+            ->where('leave_type_id', $leaveTypeId)
+            ->where('authable_type', $authableType)
+            ->where('authable_id', $authableId)
+            ->orderByDesc('trx_datetime')
+            ->orderByDesc('id')
+            ->first();
+
+        return (float) ($previousTransaction?->balance ?? 0);
     }
 
     public static function handleCarryForwardLeave(
