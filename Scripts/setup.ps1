@@ -261,7 +261,7 @@ try {
     $environmentPath = Join-Path $ProjectRoot '.env'
 
     $mode = ''
-    while ($mode -notin @('1', '2', '3', '4', '5', '6', '7')) {
+    while ($mode -notin @('1', '2', '3', '4', '5', '6', '7', '8')) {
         Write-Host ''
         Write-Host 'Choose an action:'
         Write-Host '  1. Fresh installation'
@@ -271,7 +271,8 @@ try {
         Write-Host '  5. Exit'
         Write-Host '  6. Stop all Laravel, queue, scheduler, Reverb, and HTTPS services'
         Write-Host '  7. Start all Laravel, queue, scheduler, Reverb, and HTTPS services'
-        $mode = Read-Host 'Enter 1, 2, 3, 4, 5, 6, or 7'
+        Write-Host '  8. Install selected services only'
+        $mode = Read-Host 'Enter 1, 2, 3, 4, 5, 6, 7, or 8'
     }
 
     if ($mode -eq '5') {
@@ -300,6 +301,53 @@ try {
         & (Join-Path $ProjectRoot 'windows\configure-ssl.ps1') -ProjectRoot $ProjectRoot -Interactive
         if (-not $?) {
             throw 'SSL configuration failed.'
+        }
+
+        exit 0
+    }
+
+    if ($mode -eq '8') {
+        if (-not (Test-Path -LiteralPath $environmentPath)) {
+            throw 'Selected-service installation requires an existing .env file.'
+        }
+
+        Write-Host ''
+        Write-Host 'Available services:'
+        Write-Host '  1. Laravel application'
+        Write-Host '  2. Central queue'
+        Write-Host '  3. Tenant queue'
+        Write-Host '  4. Scheduler'
+        Write-Host '  5. Reverb'
+        $selection = Read-Host 'Enter service numbers separated by commas (for example: 1,3,5)'
+        $selectionMap = @{
+            '1' = 'EasyTimeLaravel'
+            '2' = 'EasyTimeCentralQueue'
+            '3' = 'EasyTimeTenantQueue'
+            '4' = 'EasyTimeScheduler'
+            '5' = 'EasyTimeReverb'
+        }
+        $selectedServices = @(
+            $selection.Split(',') |
+                ForEach-Object { $_.Trim() } |
+                Where-Object { $_ } |
+                ForEach-Object {
+                    if (-not $selectionMap.ContainsKey($_)) {
+                        throw "Invalid service number '$_'. Use only 1 through 5."
+                    }
+                    $selectionMap[$_]
+                } |
+                Select-Object -Unique
+        )
+
+        if ($selectedServices.Count -eq 0) {
+            throw 'Select at least one service.'
+        }
+
+        & (Join-Path $ProjectRoot 'windows\install-services.ps1') `
+            -ProjectRoot $ProjectRoot `
+            -Services $selectedServices
+        if (-not $?) {
+            throw 'Selected-service installation failed.'
         }
 
         exit 0

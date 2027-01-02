@@ -1,11 +1,33 @@
 param(
     [string] $PhpPath,
     [string] $NssmPath,
-    [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+    [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
+    [string[]] $Services
 )
 
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'EasyTimeLaravel'
+$managedServiceNames = @(
+    $ServiceName,
+    'EasyTimeCentralQueue',
+    'EasyTimeTenantQueue',
+    'EasyTimeScheduler',
+    'EasyTimeReverb'
+)
+$selectedServiceNames = @()
+if ($null -eq $Services -or $Services.Count -eq 0) {
+    $selectedServiceNames = $managedServiceNames
+} else {
+    foreach ($requestedService in $Services) {
+        $normalizedService = "$requestedService".Trim()
+        if ($managedServiceNames -notcontains $normalizedService) {
+            throw "Unknown service '$normalizedService'. Valid services: $($managedServiceNames -join ', ')."
+        }
+        if ($selectedServiceNames -notcontains $normalizedService) {
+            $selectedServiceNames += $normalizedService
+        }
+    }
+}
 
 function Invoke-Nssm {
     param([string[]] $Arguments)
@@ -301,198 +323,208 @@ try {
         throw '.env APP_URL must use a valid application server port.'
     }
 
-    $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($null -ne $existingService) {
-        $serviceRegistration = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
-        if ($null -eq $serviceRegistration -or
-            $serviceRegistration.PathName -notmatch '(?i)nssm\.exe') {
-            throw "Service '$ServiceName' is not registered with NSSM. Inspect it manually instead of replacing it."
-        }
-
-        if ($existingService.Status -ne 'Stopped') {
-            Stop-Service -Name $ServiceName -Force
-            $existingService = Get-Service -Name $ServiceName
-            $existingService.WaitForStatus(
-                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
-                [TimeSpan]::FromSeconds(15)
-            )
-        }
-
-        Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
-        Write-Host "Keeping the existing '$ServiceName' service registration and updating it in place."
-    }
-
-    $listener = $null
-    try {
-        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $appPort)
-        $listener.Start()
-    } catch [System.Net.Sockets.SocketException] {
-        throw "Port $appPort is already in use. Update APP_URL or stop the other listener before installing the service."
-    } finally {
-        if ($null -ne $listener) {
-            $listener.Stop()
-        }
-    }
-
     $applicationLogRoot = Join-Path $ProjectRoot 'storage\logs'
     $logRoot = Join-Path $applicationLogRoot 'windows-service'
     [void](New-Item -ItemType Directory -Path $logRoot -Force)
-
-    $publicDirectory = Join-Path $ProjectRoot 'public'
-    $projectRouter = Join-Path $ProjectRoot 'server.php'
-    if (Test-Path -LiteralPath $projectRouter -PathType Leaf) {
-        $serverRouter = $projectRouter
-        $serverRouterArgument = '..\server.php'
-    } else {
-        $serverRouter = Join-Path $ProjectRoot 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
-        $serverRouterArgument = '..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
-    }
-    if (-not (Test-Path -LiteralPath $publicDirectory -PathType Container) -or
-        -not (Test-Path -LiteralPath $serverRouter -PathType Leaf)) {
-        throw 'Laravel public directory or built-in server router was not found.'
-    }
-
-    if ($null -eq $existingService) {
-        Invoke-Nssm @('install', $ServiceName, $PhpPath)
-        Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
-    }
-
-    $parameterString = "-S 0.0.0.0:$appPort $serverRouterArgument"
-    Set-NssmValue 'ObjectName' @('NetworkService')
-    Set-NssmValue 'Application' @($PhpPath)
-    Set-NssmValue 'AppParameters' @($parameterString)
-    Set-NssmValue 'AppDirectory' @($publicDirectory)
-    Set-NssmValue 'AppStdout' @(Join-Path $logRoot "$ServiceName.out.log")
-    Set-NssmValue 'AppStderr' @(Join-Path $logRoot "$ServiceName.err.log")
-    Set-NssmValue 'AppStdoutCreationDisposition' @('2')
-    Set-NssmValue 'AppStderrCreationDisposition' @('2')
-    Set-NssmValue 'AppRotateFiles' @('1')
-    Set-NssmValue 'AppRotateOnline' @('1')
-    Set-NssmValue 'AppRotateSeconds' @('0')
-    Set-NssmValue 'AppRestartDelay' @('5000')
-    Set-NssmValue 'AppStopMethodSkip' @('0')
-    Set-NssmValue 'AppStopMethodConsole' @('1500')
-    Set-NssmValue 'AppStopMethodWindow' @('1500')
-    Set-NssmValue 'AppStopMethodThreads' @('1500')
-    Set-NssmValue 'AppExit' @('Default', 'Exit')
-    Invoke-Nssm @('reset', $ServiceName, 'AppNoConsole')
     $phpDirectory = Split-Path -Parent $PhpPath
     $phpIniPath = Join-Path $phpDirectory 'php.ini'
-    if (Test-Path -LiteralPath $phpIniPath -PathType Leaf) {
-        $machinePath = [Environment]::ExpandEnvironmentVariables(
-            [Environment]::GetEnvironmentVariable('Path', 'Machine')
-        )
-        Set-NssmValue 'AppEnvironmentExtra' @(
-            "PATH=$phpDirectory;$machinePath"
-            "PHPRC=$phpIniPath"
-        )
-    }
 
-    Ensure-ApplicationFirewallRule $appPort
+    if ($selectedServiceNames -contains $ServiceName) {
+        $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($null -ne $existingService) {
+            $serviceRegistration = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
+            if ($null -eq $serviceRegistration -or
+                $serviceRegistration.PathName -notmatch '(?i)nssm\.exe') {
+                throw "Service '$ServiceName' is not registered with NSSM. Inspect it manually instead of replacing it."
+            }
 
-    $startError = $null
-    try {
-        Start-Service -Name $ServiceName
-    } catch {
-        $startError = $_.Exception.Message
-    }
+            if ($existingService.Status -ne 'Stopped') {
+                Stop-Service -Name $ServiceName -Force
+                $existingService = Get-Service -Name $ServiceName
+                $existingService.WaitForStatus(
+                    [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                    [TimeSpan]::FromSeconds(15)
+                )
+            }
 
-    if (-not (Wait-ForTcpListener -Name $ServiceName -Port $appPort)) {
-        Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-        throw "Service '$ServiceName' did not listen on port $appPort. Check storage\logs\windows-service\$ServiceName.out.log and storage\logs\windows-service\$ServiceName.err.log. Start-Service error: $startError"
-    }
-
-    Set-NssmValue 'AppExit' @('Default', 'Restart')
-    Set-NssmValue 'Start' @('SERVICE_AUTO_START')
-
-    Get-Service -Name $ServiceName
-    Write-Host "Laravel service listens on 0.0.0.0:$appPort. Use the server's reachable IP or hostname."
-
-    Install-ArtisanService `
-        -Name 'EasyTimeCentralQueue' `
-        -Parameters 'artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600' `
-        -PhpPath $PhpPath `
-        -ProjectRoot $ProjectRoot `
-        -LogRoot $logRoot `
-        -PhpDirectory $phpDirectory `
-        -PhpIniPath $phpIniPath
-    Install-ArtisanService `
-        -Name 'EasyTimeTenantQueue' `
-        -Parameters 'artisan queue:tenant-autoscale' `
-        -PhpPath $PhpPath `
-        -ProjectRoot $ProjectRoot `
-        -LogRoot $logRoot `
-        -PhpDirectory $phpDirectory `
-        -PhpIniPath $phpIniPath
-
-    Install-ArtisanService `
-        -Name 'EasyTimeScheduler' `
-        -Parameters 'artisan schedule:work' `
-        -PhpPath $PhpPath `
-        -ProjectRoot $ProjectRoot `
-        -LogRoot $logRoot `
-        -PhpDirectory $phpDirectory `
-        -PhpIniPath $phpIniPath
-
-    $reverbPortValue = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_PORT' '8080'
-    $reverbPort = 0
-    if (-not [int]::TryParse($reverbPortValue, [ref]$reverbPort) -or $reverbPort -lt 1 -or $reverbPort -gt 65535) {
-        throw '.env REVERB_SERVER_PORT must be a port number from 1 through 65535.'
-    }
-    if ($reverbPort -eq $appPort) {
-        throw 'REVERB_SERVER_PORT must differ from the APP_URL port.'
-    }
-    $reverbHost = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_HOST' '0.0.0.0'
-    if ([string]::IsNullOrWhiteSpace($reverbHost) -or $reverbHost -notmatch '^[A-Za-z0-9.:-]+$') {
-        throw '.env REVERB_SERVER_HOST must be a valid host name or IP address without spaces.'
-    }
-    $existingReverbService = Get-Service -Name 'EasyTimeReverb' -ErrorAction SilentlyContinue
-    if ($null -ne $existingReverbService) {
-        $reverbRegistration = Get-CimInstance Win32_Service -Filter "Name='EasyTimeReverb'"
-        if ($null -eq $reverbRegistration -or $reverbRegistration.PathName -notmatch '(?i)nssm\.exe') {
-            throw "Service 'EasyTimeReverb' is not registered with NSSM. Inspect it manually instead of replacing it."
+            Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
+            Write-Host "Keeping the existing '$ServiceName' service registration and updating it in place."
         }
-        if ($existingReverbService.Status -ne 'Stopped') {
-            Stop-Service -Name 'EasyTimeReverb' -Force
-            $existingReverbService = Get-Service -Name 'EasyTimeReverb'
-            $existingReverbService.WaitForStatus(
-                [System.ServiceProcess.ServiceControllerStatus]::Stopped,
-                [TimeSpan]::FromSeconds(15)
+
+        $listener = $null
+        try {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $appPort)
+            $listener.Start()
+        } catch [System.Net.Sockets.SocketException] {
+            throw "Port $appPort is already in use. Update APP_URL or stop the other listener before installing the service."
+        } finally {
+            if ($null -ne $listener) {
+                $listener.Stop()
+            }
+        }
+
+        $publicDirectory = Join-Path $ProjectRoot 'public'
+        $projectRouter = Join-Path $ProjectRoot 'server.php'
+        if (Test-Path -LiteralPath $projectRouter -PathType Leaf) {
+            $serverRouter = $projectRouter
+            $serverRouterArgument = '..\server.php'
+        } else {
+            $serverRouter = Join-Path $ProjectRoot 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
+            $serverRouterArgument = '..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
+        }
+        if (-not (Test-Path -LiteralPath $publicDirectory -PathType Container) -or
+            -not (Test-Path -LiteralPath $serverRouter -PathType Leaf)) {
+            throw 'Laravel public directory or built-in server router was not found.'
+        }
+
+        if ($null -eq $existingService) {
+            Invoke-Nssm @('install', $ServiceName, $PhpPath)
+            Set-NssmValue 'Start' @('SERVICE_DEMAND_START')
+        }
+
+        $parameterString = "-S 0.0.0.0:$appPort $serverRouterArgument"
+        Set-NssmValue 'ObjectName' @('NetworkService')
+        Set-NssmValue 'Application' @($PhpPath)
+        Set-NssmValue 'AppParameters' @($parameterString)
+        Set-NssmValue 'AppDirectory' @($publicDirectory)
+        Set-NssmValue 'AppStdout' @(Join-Path $logRoot "$ServiceName.out.log")
+        Set-NssmValue 'AppStderr' @(Join-Path $logRoot "$ServiceName.err.log")
+        Set-NssmValue 'AppStdoutCreationDisposition' @('2')
+        Set-NssmValue 'AppStderrCreationDisposition' @('2')
+        Set-NssmValue 'AppRotateFiles' @('1')
+        Set-NssmValue 'AppRotateOnline' @('1')
+        Set-NssmValue 'AppRotateSeconds' @('0')
+        Set-NssmValue 'AppRestartDelay' @('5000')
+        Set-NssmValue 'AppStopMethodSkip' @('0')
+        Set-NssmValue 'AppStopMethodConsole' @('1500')
+        Set-NssmValue 'AppStopMethodWindow' @('1500')
+        Set-NssmValue 'AppStopMethodThreads' @('1500')
+        Set-NssmValue 'AppExit' @('Default', 'Exit')
+        Invoke-Nssm @('reset', $ServiceName, 'AppNoConsole')
+        if (Test-Path -LiteralPath $phpIniPath -PathType Leaf) {
+            $machinePath = [Environment]::ExpandEnvironmentVariables(
+                [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            )
+            Set-NssmValue 'AppEnvironmentExtra' @(
+                "PATH=$phpDirectory;$machinePath"
+                "PHPRC=$phpIniPath"
             )
         }
-    }
-    $reverbListener = $null
-    try {
-        $reverbListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $reverbPort)
-        $reverbListener.Start()
-    } catch [System.Net.Sockets.SocketException] {
-        throw "Reverb port $reverbPort is already in use. Update REVERB_SERVER_PORT or stop the other listener before installing the service."
-    } finally {
-        if ($null -ne $reverbListener) {
-            $reverbListener.Stop()
+
+        Ensure-ApplicationFirewallRule $appPort
+
+        $startError = $null
+        try {
+            Start-Service -Name $ServiceName
+        } catch {
+            $startError = $_.Exception.Message
         }
+
+        if (-not (Wait-ForTcpListener -Name $ServiceName -Port $appPort)) {
+            Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+            throw "Service '$ServiceName' did not listen on port $appPort. Check storage\logs\windows-service\$ServiceName.out.log and storage\logs\windows-service\$ServiceName.err.log. Start-Service error: $startError"
+        }
+
+        Set-NssmValue 'AppExit' @('Default', 'Restart')
+        Set-NssmValue 'Start' @('SERVICE_AUTO_START')
+
+        Get-Service -Name $ServiceName
+        Write-Host "Laravel service listens on 0.0.0.0:$appPort. Use the server's reachable IP or hostname."
     }
-    Install-ArtisanService `
-        -Name 'EasyTimeReverb' `
-        -Parameters "artisan reverb:start --host=$reverbHost --port=$reverbPort" `
-        -PhpPath $PhpPath `
-        -ProjectRoot $ProjectRoot `
-        -LogRoot $logRoot `
-        -PhpDirectory $phpDirectory `
-        -PhpIniPath $phpIniPath
-    Ensure-ApplicationFirewallRule $reverbPort "EasyTime Reverb $reverbPort"
-    $reverbCheckAddress = if ($reverbHost -eq '0.0.0.0') {
-        '127.0.0.1'
-    } elseif ($reverbHost -eq '::') {
-        '::1'
-    } else {
-        $reverbHost
+
+    if ($selectedServiceNames -contains 'EasyTimeCentralQueue') {
+        Install-ArtisanService `
+            -Name 'EasyTimeCentralQueue' `
+            -Parameters 'artisan queue:work database --queue=default --sleep=3 --tries=3 --timeout=3600' `
+            -PhpPath $PhpPath `
+            -ProjectRoot $ProjectRoot `
+            -LogRoot $logRoot `
+            -PhpDirectory $phpDirectory `
+            -PhpIniPath $phpIniPath
     }
-    if (-not (Wait-ForTcpListener -Name 'EasyTimeReverb' -Address $reverbCheckAddress -Port $reverbPort)) {
-        Set-NssmValue 'AppExit' @('Default', 'Exit') 'EasyTimeReverb'
-        Set-NssmValue 'Start' @('SERVICE_DEMAND_START') 'EasyTimeReverb'
-        Stop-Service -Name 'EasyTimeReverb' -Force -ErrorAction SilentlyContinue
-        throw "Reverb service did not listen on port $reverbPort. Check storage\logs\windows-service\EasyTimeReverb.out.log and storage\logs\windows-service\EasyTimeReverb.err.log."
+    if ($selectedServiceNames -contains 'EasyTimeTenantQueue') {
+        Install-ArtisanService `
+            -Name 'EasyTimeTenantQueue' `
+            -Parameters 'artisan queue:tenant-autoscale' `
+            -PhpPath $PhpPath `
+            -ProjectRoot $ProjectRoot `
+            -LogRoot $logRoot `
+            -PhpDirectory $phpDirectory `
+            -PhpIniPath $phpIniPath
+    }
+
+    if ($selectedServiceNames -contains 'EasyTimeScheduler') {
+        Install-ArtisanService `
+            -Name 'EasyTimeScheduler' `
+            -Parameters 'artisan schedule:work' `
+            -PhpPath $PhpPath `
+            -ProjectRoot $ProjectRoot `
+            -LogRoot $logRoot `
+            -PhpDirectory $phpDirectory `
+            -PhpIniPath $phpIniPath
+    }
+
+    if ($selectedServiceNames -contains 'EasyTimeReverb') {
+        $reverbPortValue = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_PORT' '8080'
+        $reverbPort = 0
+        if (-not [int]::TryParse($reverbPortValue, [ref]$reverbPort) -or $reverbPort -lt 1 -or $reverbPort -gt 65535) {
+            throw '.env REVERB_SERVER_PORT must be a port number from 1 through 65535.'
+        }
+        if ($reverbPort -eq $appPort) {
+            throw 'REVERB_SERVER_PORT must differ from the APP_URL port.'
+        }
+        $reverbHost = Get-EnvironmentValue $environmentPath 'REVERB_SERVER_HOST' '0.0.0.0'
+        if ([string]::IsNullOrWhiteSpace($reverbHost) -or $reverbHost -notmatch '^[A-Za-z0-9.:-]+$') {
+            throw '.env REVERB_SERVER_HOST must be a valid host name or IP address without spaces.'
+        }
+        $existingReverbService = Get-Service -Name 'EasyTimeReverb' -ErrorAction SilentlyContinue
+        if ($null -ne $existingReverbService) {
+            $reverbRegistration = Get-CimInstance Win32_Service -Filter "Name='EasyTimeReverb'"
+            if ($null -eq $reverbRegistration -or $reverbRegistration.PathName -notmatch '(?i)nssm\.exe') {
+                throw "Service 'EasyTimeReverb' is not registered with NSSM. Inspect it manually instead of replacing it."
+            }
+            if ($existingReverbService.Status -ne 'Stopped') {
+                Stop-Service -Name 'EasyTimeReverb' -Force
+                $existingReverbService = Get-Service -Name 'EasyTimeReverb'
+                $existingReverbService.WaitForStatus(
+                    [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                    [TimeSpan]::FromSeconds(15)
+                )
+            }
+        }
+        $reverbListener = $null
+        try {
+            $reverbListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $reverbPort)
+            $reverbListener.Start()
+        } catch [System.Net.Sockets.SocketException] {
+            throw "Reverb port $reverbPort is already in use. Update REVERB_SERVER_PORT or stop the other listener before installing the service."
+        } finally {
+            if ($null -ne $reverbListener) {
+                $reverbListener.Stop()
+            }
+        }
+        Install-ArtisanService `
+            -Name 'EasyTimeReverb' `
+            -Parameters "artisan reverb:start --host=$reverbHost --port=$reverbPort" `
+            -PhpPath $PhpPath `
+            -ProjectRoot $ProjectRoot `
+            -LogRoot $logRoot `
+            -PhpDirectory $phpDirectory `
+            -PhpIniPath $phpIniPath
+        Ensure-ApplicationFirewallRule $reverbPort "EasyTime Reverb $reverbPort"
+        $reverbCheckAddress = if ($reverbHost -eq '0.0.0.0') {
+            '127.0.0.1'
+        } elseif ($reverbHost -eq '::') {
+            '::1'
+        } else {
+            $reverbHost
+        }
+        if (-not (Wait-ForTcpListener -Name 'EasyTimeReverb' -Address $reverbCheckAddress -Port $reverbPort)) {
+            Set-NssmValue 'AppExit' @('Default', 'Exit') 'EasyTimeReverb'
+            Set-NssmValue 'Start' @('SERVICE_DEMAND_START') 'EasyTimeReverb'
+            Stop-Service -Name 'EasyTimeReverb' -Force -ErrorAction SilentlyContinue
+            throw "Reverb service did not listen on port $reverbPort. Check storage\logs\windows-service\EasyTimeReverb.out.log and storage\logs\windows-service\EasyTimeReverb.err.log."
+        }
     }
 
     Remove-ExpiredServiceLogs @($logRoot) @(
