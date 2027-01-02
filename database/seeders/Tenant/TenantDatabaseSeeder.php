@@ -38,8 +38,11 @@ class TenantDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $seedMasterData = false;
+        $seedSampleEmployee = false;
+
         $user = User::query()->withoutGlobalScopes()->first();
-        $shouldSeedTenantData = ! Location::query()->exists();
+        $shouldSeedTenantData = $seedMasterData && ! Location::query()->exists();
 
         if ($user === null) {
             $user = User::query()->withoutGlobalScopes()->create();
@@ -103,7 +106,10 @@ class TenantDatabaseSeeder extends Seeder
             }
         }
 
-        $this->call(StatusMasterSeeder::class);
+        if ($seedMasterData) {
+            $this->call(StatusMasterSeeder::class);
+        }
+
         $this->call(EmailTemplateDefaultsSeeder::class);
         $this->call(MonthlyPerformanceReportSeeder::class);
         $this->call(MonthlyPresentReportSeeder::class);
@@ -138,6 +144,10 @@ class TenantDatabaseSeeder extends Seeder
             'is_inactive' => false,
             'password' => 'indian@super',
         ]);
+
+        if (! $seedSampleEmployee) {
+            return;
+        }
 
         $locations = Location::query()->orderBy('id')->pluck('id')->all();
         $companies = Company::query()->orderBy('id')->pluck('id')->all();
