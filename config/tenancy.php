@@ -27,6 +27,7 @@ return [
     'central_domains' => array_values(array_filter([
         env('CENTRAL_DOMAIN_LOCAL'),
         env('CENTRAL_DOMAIN_PROD'),
+        parse_url((string) env('APP_URL', ''), PHP_URL_HOST),
     ])),
 
     'base_domains' => [

@@ -6,7 +6,6 @@ use App\Models\Tenant\CustomReport;
 use App\Models\Tenant\StatusMaster;
 use App\Support\CustomReportDateRange;
 use Illuminate\Database\Seeder;
-use RuntimeException;
 
 class AttendanceSpecificStatusReportSeeder extends Seeder
 {
@@ -16,17 +15,28 @@ class AttendanceSpecificStatusReportSeeder extends Seeder
 
     public function run(): void
     {
+        foreach ([
+            'AA' => 'The individual is absent.',
+            'AP' => 'The individual is absent in the second half.',
+            'PA' => 'The individual is present in the second half.',
+            'AWO' => 'The individual is absent on a week off.',
+            'WOP' => 'The individual is present in week off.',
+            'AHL' => 'The individual is absent on a public or designated holiday.',
+            'HLA' => 'The individual is absent on a public or designated holiday.',
+        ] as $code => $description) {
+            StatusMaster::query()->firstOrCreate(
+                ['code' => $code],
+                [
+                    'alias' => $code,
+                    'description' => $description,
+                ],
+            );
+        }
+
         $statusMasterIds = StatusMaster::query()
             ->whereIn('code', self::DEFAULT_STATUS_CODES)
             ->pluck('id', 'code')
             ->all();
-        $missingStatusCodes = array_values(array_diff(self::DEFAULT_STATUS_CODES, array_keys($statusMasterIds)));
-
-        if ($missingStatusCodes !== []) {
-            throw new RuntimeException(
-                'Cannot seed the Attendance Specific Status Report; missing status codes: '.implode(', ', $missingStatusCodes),
-            );
-        }
 
         $selectedStatusIds = array_map(
             static fn (string $code): int => (int) $statusMasterIds[$code],

@@ -13,9 +13,12 @@ use App\Http\Controllers\Central\AuthController;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
+$appUrlHost = parse_url((string) env('APP_URL', ''), PHP_URL_HOST);
+
 $centralDomains = array_values(array_unique(array_filter([
     env('CENTRAL_DOMAIN_LOCAL', 'admin.saas.test'),
     env('CENTRAL_DOMAIN_PROD'),
+    is_string($appUrlHost) ? $appUrlHost : null,
     'localhost',
 ])));
 

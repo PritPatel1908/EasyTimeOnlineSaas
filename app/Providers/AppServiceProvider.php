@@ -40,6 +40,17 @@ class AppServiceProvider extends ServiceProvider
         URL::formatHostUsing(static function (string $root, $route): string {
             $routeDomain = $route?->getDomain();
             $generatedHost = parse_url($root, PHP_URL_HOST);
+            $centralDomains = array_filter(config('tenancy.central_domains', []));
+            $requestHost = request()->getHost();
+
+            if (
+                is_string($routeDomain)
+                && in_array($routeDomain, $centralDomains, true)
+                && in_array($requestHost, $centralDomains, true)
+            ) {
+                return request()->getSchemeAndHttpHost();
+            }
+
             if (
                 ! is_string($routeDomain)
                 || ! str_contains($routeDomain, '{tenant}')
@@ -58,7 +69,6 @@ class AppServiceProvider extends ServiceProvider
                 $generatedTenant = substr($generatedHost, 0, -strlen($routeSuffix));
                 foreach ($baseDomains as $activeBaseDomain) {
                     $activeSuffix = '.'.trim((string) $activeBaseDomain, '.');
-                    $requestHost = request()->getHost();
                     if (
                         str_ends_with($requestHost, $activeSuffix)
                         && substr($requestHost, 0, -strlen($activeSuffix)) === $generatedTenant
